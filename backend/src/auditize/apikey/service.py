@@ -19,6 +19,7 @@ from auditize.permissions.service import (
     build_permissions,
     update_permissions,
 )
+from auditize.roles.sql_models import Roles
 
 
 def _hash_key(key: str) -> str:
@@ -50,6 +51,7 @@ async def create_apikey(
     apikey = Apikey(
         name=apikey_create.name,
         permissions=build_permissions(apikey_create.permissions),
+        roles=Roles(),
     )
     key, key_hash = _generate_key()
     apikey.key_hash = key_hash
@@ -114,5 +116,6 @@ async def get_apikeys(
 async def delete_apikey(session: AsyncSession, apikey_id: UUID):
     apikey = await get_apikey(session, apikey_id)
     await session.delete(apikey.permissions)
+    await session.delete(apikey.roles)
     await session.delete(apikey)
     await session.commit()

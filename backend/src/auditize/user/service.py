@@ -30,6 +30,7 @@ from auditize.permissions.service import (
     update_permissions,
 )
 from auditize.permissions.sql_models import Permissions
+from auditize.roles.sql_models import Roles
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.sql_models import User
 
@@ -74,6 +75,7 @@ async def save_user(session: AsyncSession, user: User):
 async def create_user(session: AsyncSession, user_create: UserCreate) -> User:
     user = User(**user_create.model_dump())
     user.permissions = build_permissions(user_create.permissions)
+    user.roles = Roles()
     user.password_reset_token, user.password_reset_token_expires_at = (
         _generate_password_reset_token()
     )
@@ -192,6 +194,7 @@ async def delete_user(session: AsyncSession, user_id: UUID):
     user = await get_user(session, user_id)
     await _forbid_last_superadmin_deletion(session, user)
     await session.delete(user.permissions)
+    await session.delete(user.roles)
     await session.delete(user)
     await session.commit()
 

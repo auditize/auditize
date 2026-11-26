@@ -6,9 +6,10 @@ from sqlalchemy.orm import Mapped, mapped_column
 from auditize.database.sql.models import HasDates, HasId, SqlModel
 from auditize.i18n.lang import Lang
 from auditize.permissions.sql_models import HasPermissions
+from auditize.roles.sql_models import HasRoles
 
 
-class User(SqlModel, HasId, HasDates, HasPermissions):
+class User(SqlModel, HasId, HasDates, HasPermissions, HasRoles):
     __tablename__ = "user"
 
     first_name: Mapped[str] = mapped_column(index=True)
