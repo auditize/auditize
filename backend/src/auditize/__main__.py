@@ -31,7 +31,8 @@ from auditize.log_analysis.agent import analyze_logs
 from auditize.openapi import get_customized_openapi_schema
 from auditize.permissions.sql_models import Permissions
 from auditize.repo.service import get_all_repos, get_repo
-from auditize.roles.sql_models import Roles
+from auditize.roles.models import GlobalRole, RolesInput
+from auditize.roles.service import build_roles
 from auditize.scheduler import build_scheduler
 from auditize.user.models import USER_PASSWORD_MIN_LENGTH
 from auditize.user.service import (
@@ -101,7 +102,7 @@ async def bootstrap_superadmin(email: str, first_name: str, last_name: str):
                     email=email,
                     password_hash=hash_user_password(password),
                     permissions=Permissions(is_superadmin=True),
-                    roles=Roles(),
+                    roles=build_roles(RolesInput(global_roles=[GlobalRole.ADMIN])),
                 ),
             )
     except ConstraintViolation:

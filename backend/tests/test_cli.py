@@ -6,6 +6,9 @@ from unittest import mock
 import pytest
 
 from auditize.__main__ import async_main
+from auditize.database.dbm import open_db_session
+from auditize.roles.models import GlobalRole
+from auditize.user.service import get_user_by_email
 from auditize.version import __version__
 from conftest import RepoBuilder
 from helpers.http import HttpTestHelper
@@ -37,6 +40,12 @@ async def _assert_user_ok(email, first_name, last_name, password):
     assert resp.json()["last_name"] == last_name
     assert resp.json()["lang"] == "en"
     assert resp.json()["permissions"]["is_superadmin"] == True
+    async with open_db_session() as session:
+        user = await get_user_by_email(session, email)
+        assert [assignment.role for assignment in user.roles.global_roles] == [
+            GlobalRole.ADMIN
+        ]
+        assert user.roles.repo_roles == []
 
 
 async def test_config(capsys):

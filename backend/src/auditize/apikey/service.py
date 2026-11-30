@@ -19,7 +19,7 @@ from auditize.permissions.service import (
     build_permissions,
     update_permissions,
 )
-from auditize.roles.sql_models import Roles
+from auditize.roles.service import build_roles, update_roles
 
 
 def _hash_key(key: str) -> str:
@@ -39,6 +39,7 @@ def _build_apikey_constraint_rules(
         "fk_permissions_repo_log_repo_id": ValidationError(
             f"One or more repositories in the permissions do not exist"
         ),
+        "fk_roles_repo_repo_id": ValidationError(("error.unknown_repo_in_roles",)),
         "ix_apikey_name": ConstraintViolation(
             ("error.constraint_violation.apikey", {"name": apikey.name}),
         ),
@@ -51,7 +52,7 @@ async def create_apikey(
     apikey = Apikey(
         name=apikey_create.name,
         permissions=build_permissions(apikey_create.permissions),
-        roles=Roles(),
+        roles=build_roles(apikey_create.roles),
     )
     key, key_hash = _generate_key()
     apikey.key_hash = key_hash
@@ -71,6 +72,9 @@ async def update_apikey(
 
     if apikey_update.permissions:
         update_permissions(apikey.permissions, apikey_update.permissions)
+
+    if apikey_update.roles:
+        update_roles(apikey.roles, apikey_update.roles)
 
     await save_sql_model(
         session, apikey, constraint_rules=_build_apikey_constraint_rules(apikey_update)

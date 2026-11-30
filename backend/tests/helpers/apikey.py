@@ -7,9 +7,11 @@ from auditize.apikey.service import create_apikey
 from auditize.apikey.sql_models import Apikey
 from auditize.database.dbm import open_db_session
 from auditize.permissions.models import PermissionsInput
+from auditize.roles.models import RolesInput
 
 from .http import HttpTestHelper
 from .permissions.constants import DEFAULT_PERMISSIONS
+from .roles.constants import DEFAULT_ROLES
 from .utils import DATETIME_FORMAT
 
 
@@ -35,10 +37,12 @@ class PreparedApikey:
         return cls(resp.json()["id"], resp.json()["key"], data)
 
     @staticmethod
-    def prepare_model(*, permissions=None) -> ApikeyCreate:
+    def prepare_model(*, permissions=None, roles=None) -> ApikeyCreate:
         model = ApikeyCreate(name=f"Apikey {uuid.uuid4()}")
         if permissions is not None:
             model.permissions = PermissionsInput.model_validate(permissions)
+        if roles is not None:
+            model.roles = RolesInput.model_validate(roles)
         return model
 
     @classmethod
@@ -65,6 +69,7 @@ class PreparedApikey:
         return {
             "id": IsStr(),
             "permissions": DEFAULT_PERMISSIONS,
+            "roles": DEFAULT_ROLES,
             "created_at": DATETIME_FORMAT,
             "updated_at": DATETIME_FORMAT,
             **(extra or {}),

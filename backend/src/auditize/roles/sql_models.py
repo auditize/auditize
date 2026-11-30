@@ -72,3 +72,6 @@ class HasRoles:
     @declared_attr
     def roles(self) -> Mapped[Roles]:
         return relationship("Roles", lazy="selectin")
+
+    def has_global_role(self, role: GlobalRole) -> bool:
+        return any(assignment.role == role for assignment in self.roles.global_roles)

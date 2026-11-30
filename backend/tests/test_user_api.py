@@ -21,6 +21,7 @@ from helpers.permissions.constants import (
 )
 from helpers.permissions.tests import BasePermissionTests
 from helpers.repo import PreparedRepo
+from helpers.roles.tests import BaseRoleTests
 from helpers.user import PreparedUser
 from helpers.utils import DATETIME_FORMAT
 
@@ -744,6 +745,33 @@ class TestPermissions(BasePermissionTests):
 
     def prepare_assignee_data(self, permissions=None):
         return PreparedUser.prepare_data(permissions)
+
+    async def create_assignee(self, client: HttpTestHelper, data=None) -> PreparedUser:
+        return await PreparedUser.create(client, data)
+
+    def rebuild_assignee_from_response(
+        self, resp: Response, data: dict
+    ) -> PreparedUser:
+        return PreparedUser(resp.json()["id"], data)
+
+
+class TestRoles(BaseRoleTests):
+    @property
+    def base_path(self):
+        return "/users"
+
+    async def inject_grantor(self, permissions=None, roles=None) -> PreparedApikey:
+        return await PreparedApikey.inject_into_db(
+            PreparedApikey.prepare_model(permissions=permissions, roles=roles),
+        )
+
+    async def inject_assignee(self, permissions=None, roles=None) -> PreparedUser:
+        return await PreparedUser.inject_into_db(
+            user=PreparedUser.prepare_model(permissions=permissions, roles=roles),
+        )
+
+    def prepare_assignee_data(self, extra=None):
+        return PreparedUser.prepare_data(extra)
 
     async def create_assignee(self, client: HttpTestHelper, data=None) -> PreparedUser:
         return await PreparedUser.create(client, data)

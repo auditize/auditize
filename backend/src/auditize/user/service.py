@@ -30,7 +30,7 @@ from auditize.permissions.service import (
     update_permissions,
 )
 from auditize.permissions.sql_models import Permissions
-from auditize.roles.sql_models import Roles
+from auditize.roles.service import build_roles, update_roles
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.sql_models import User
 
@@ -60,6 +60,7 @@ def _build_user_constraint_rules(
         "fk_permissions_repo_log_repo_id": ValidationError(
             f"One or more repositories in the permissions do not exist"
         ),
+        "fk_roles_repo_repo_id": ValidationError(("error.unknown_repo_in_roles",)),
         "ix_user_email": ConstraintViolation(
             ("error.constraint_violation.user", {"email": user.email}),
         ),
@@ -73,9 +74,9 @@ async def save_user(session: AsyncSession, user: User):
 
 
 async def create_user(session: AsyncSession, user_create: UserCreate) -> User:
-    user = User(**user_create.model_dump())
+    user = User(**user_create.model_dump(exclude={"permissions", "roles"}))
     user.permissions = build_permissions(user_create.permissions)
-    user.roles = Roles()
+    user.roles = build_roles(user_create.roles)
     user.password_reset_token, user.password_reset_token_expires_at = (
         _generate_password_reset_token()
     )
@@ -89,7 +90,7 @@ async def update_user(
 ) -> User:
     user = await get_user(session, user_id)
     user_updated_fields = user_update.model_dump(
-        exclude_unset=True, exclude={"permissions", "password"}
+        exclude_unset=True, exclude={"permissions", "roles", "password"}
     )
 
     if user_update.password:
@@ -97,6 +98,9 @@ async def update_user(
 
     if user_update.permissions:
         update_permissions(user.permissions, user_update.permissions)
+
+    if user_update.roles:
+        update_roles(user.roles, user_update.roles)
 
     await update_sql_model(
         session,

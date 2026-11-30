@@ -9,6 +9,7 @@ from httpx import Response
 from auditize.database.dbm import open_db_session
 from auditize.i18n.lang import Lang
 from auditize.permissions.models import PermissionsInput
+from auditize.roles.models import RolesInput
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.service import (
     create_user,
@@ -20,6 +21,7 @@ from auditize.user.sql_models import User
 from .http import HttpTestHelper, get_cookie_by_name
 from .log_filter import PreparedLogFilter
 from .permissions.constants import DEFAULT_PERMISSIONS
+from .roles.constants import DEFAULT_ROLES
 from .utils import DATETIME_FORMAT
 
 
@@ -51,7 +53,7 @@ class PreparedUser:
         return cls(resp.json()["id"], data)
 
     @staticmethod
-    def prepare_model(*, permissions=None, lang=None) -> UserCreate:
+    def prepare_model(*, permissions=None, roles=None, lang=None) -> UserCreate:
         rand = str(uuid4())
         model = UserCreate(
             first_name=f"John {rand}",
@@ -61,6 +63,8 @@ class PreparedUser:
         )
         if permissions is not None:
             model.permissions = PermissionsInput.model_validate(permissions)
+        if roles is not None:
+            model.roles = RolesInput.model_validate(roles)
         return model
 
     @classmethod
@@ -125,6 +129,7 @@ class PreparedUser:
             "updated_at": DATETIME_FORMAT,
             "lang": "en",
             "permissions": DEFAULT_PERMISSIONS,
+            "roles": DEFAULT_ROLES,
             "authenticated_at": None,
             **(extra or {}),
         }

@@ -4,6 +4,8 @@
   "error": {
     "cannot_regenerate_apikey": "Impossible de régénérer le secret d'une clé d'API ayant des privilèges supérieurs aux vôtres",
     "cannot_update_user_email": "Impossible de mettre à jour l'email d'un utilisateur ayant des privilèges supérieurs aux vôtres",
+    "cannot_grant_roles": "Seuls les administrateurs peuvent attribuer des rôles",
+    "unknown_repo_in_roles": "Un ou plusieurs dépôts des rôles n'existent pas",
     "log_i18n_profile_deletion_forbidden": "Impossible de supprimer le profil de traduction de journaux {profile_id} : le profil est utilisé par un ou plusieurs dépôts",
     "cannot_delete_last_superadmin_user": "Impossible de supprimer le dernier utilisateur ayant le rôle superadmin",
     "invalid_password_reset_token": "Le jeton de réinitialisation du mot de passe est invalide ou a expiré",

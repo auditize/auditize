@@ -23,6 +23,7 @@ from auditize.permissions.assertions import (
     can_write_apikey,
 )
 from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
+from auditize.roles.service import authorize_roles_grant
 
 router = APIRouter(
     responses=error_responses(status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
@@ -50,6 +51,7 @@ async def create_apikey(
     apikey_create: ApikeyCreate,
 ):
     authorize_grant(authorized.permissions, apikey_create.permissions)
+    authorize_roles_grant(authorized, apikey_create.roles)
     apikey, key = await service.create_apikey(session, apikey_create)
     return ApikeyCreateResponse(
         id=apikey.id,
@@ -57,6 +59,7 @@ async def create_apikey(
         created_at=apikey.created_at,
         updated_at=apikey.updated_at,
         permissions=apikey.permissions,
+        roles=apikey.roles,
         key=key,
     )
 
@@ -82,6 +85,7 @@ async def update_apikey(
     _ensure_cannot_alter_own_apikey(authorized, apikey_id)
     if apikey_update.permissions:
         authorize_grant(authorized.permissions, apikey_update.permissions)
+    authorize_roles_grant(authorized, apikey_update.roles)
     return await service.update_apikey(session, apikey_id, apikey_update)
 
 

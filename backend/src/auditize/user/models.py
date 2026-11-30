@@ -21,6 +21,9 @@ from auditize.permissions.service import (
     build_permissions_output,
     compute_applicable_permissions,
 )
+from auditize.roles.models import RolesInput, RolesOutput
+from auditize.roles.service import build_roles_output
+from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
 
 USER_PASSWORD_MIN_LENGTH = 8
@@ -83,6 +86,13 @@ def _UserPermissionsField(**kwargs):  # noqa
     )
 
 
+def _UserRolesField(**kwargs):  # noqa
+    return Field(
+        description="The user roles",
+        **kwargs,
+    )
+
+
 def _UserAuthenticatedAtField(**kwargs):  # noqa
     return Field(
         description="The date at which the user authenticated for the last time",
@@ -98,6 +108,7 @@ class UserCreate(BaseModel):
     permissions: PermissionsInput = _UserPermissionsField(
         default_factory=PermissionsInput
     )
+    roles: RolesInput = _UserRolesField(default_factory=RolesInput)
 
 
 class _UserUpdate(BaseModel):
@@ -109,6 +120,7 @@ class _UserUpdate(BaseModel):
     email: str = _UserEmailField(default=None)
     lang: Lang = _UserLangField(default=None)
     permissions: PermissionsInput = _UserPermissionsField(default=None)
+    roles: RolesInput = _UserRolesField(default=None)
 
 
 class UserUpdate(_UserUpdate):
@@ -128,11 +140,16 @@ class UserResponse(BaseModel, HasDatetimeSerialization):
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
     permissions: PermissionsOutput = _UserPermissionsField()
+    roles: RolesOutput = _UserRolesField()
     authenticated_at: datetime | None = _UserAuthenticatedAtField()
 
     @field_validator("permissions", mode="before")
     def validate_permissions(cls, permissions: Permissions):
         return build_permissions_output(permissions)
+
+    @field_validator("roles", mode="before")
+    def validate_roles(cls, roles: Roles):
+        return build_roles_output(roles)
 
 
 class UserListResponse(PagePaginatedResponse[User, UserResponse]):

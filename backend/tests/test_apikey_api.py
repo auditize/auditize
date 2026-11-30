@@ -7,6 +7,7 @@ from helpers.http import HttpTestHelper
 from helpers.log import UNKNOWN_UUID
 from helpers.pagination import do_test_page_pagination_common_scenarios
 from helpers.permissions.tests import BasePermissionTests
+from helpers.roles.tests import BaseRoleTests
 from helpers.user import PreparedUser
 
 # Make API calls as a user instead of apikey to let an empty apikeys collection
@@ -276,6 +277,35 @@ class TestPermissions(BasePermissionTests):
 
     def prepare_assignee_data(self, permissions=None):
         return PreparedApikey.prepare_data(permissions)
+
+    async def create_assignee(
+        self, client: HttpTestHelper, data=None
+    ) -> PreparedApikey:
+        return await PreparedApikey.create(client, data)
+
+    def rebuild_assignee_from_response(
+        self, resp: Response, data: dict
+    ) -> PreparedApikey:
+        return PreparedApikey(resp.json()["id"], resp.json()["key"], data)
+
+
+class TestRoles(BaseRoleTests):
+    @property
+    def base_path(self):
+        return "/apikeys"
+
+    async def inject_grantor(self, permissions=None, roles=None) -> PreparedUser:
+        return await PreparedUser.inject_into_db(
+            user=PreparedUser.prepare_model(permissions=permissions, roles=roles),
+        )
+
+    async def inject_assignee(self, permissions=None, roles=None) -> PreparedApikey:
+        return await PreparedApikey.inject_into_db(
+            PreparedApikey.prepare_model(permissions=permissions, roles=roles),
+        )
+
+    def prepare_assignee_data(self, extra=None):
+        return PreparedApikey.prepare_data(extra)
 
     async def create_assignee(
         self, client: HttpTestHelper, data=None

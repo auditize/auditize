@@ -11,6 +11,7 @@ from auditize.dependencies import get_db_session
 from auditize.exceptions import PermissionDenied
 from auditize.permissions.assertions import can_read_user, can_write_user
 from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
+from auditize.roles.service import authorize_roles_grant
 from auditize.user import service
 from auditize.user.models import (
     UserCreate,
@@ -68,6 +69,7 @@ async def create_user(
     user_create: UserCreate,
 ):
     authorize_grant(authorized.permissions, user_create.permissions)
+    authorize_roles_grant(authorized, user_create.roles)
     return await service.create_user(session, user_create)
 
 
@@ -115,6 +117,7 @@ async def update_user(
     )
     if user_update.permissions:
         authorize_grant(authorized.permissions, user_update.permissions)
+    authorize_roles_grant(authorized, user_update.roles)
 
     return await service.update_user(
         session,
