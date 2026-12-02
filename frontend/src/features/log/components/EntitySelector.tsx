@@ -215,17 +215,26 @@ function ScrollableTree({
   tree,
   renderNode,
   onClear,
+  width = "250px",
+  maxHeight = 200,
+  selectedCount,
+  readOnly = false,
 }: {
   data: TreeNodeData[];
   tree: UseTreeReturnType;
   renderNode: (payload: RenderTreeNodePayload) => React.ReactNode;
   onClear: () => void;
+  width?: string;
+  maxHeight?: number;
+  // Number of selected nodes, displayed in the footer when provided
+  selectedCount?: number;
+  readOnly?: boolean;
 }) {
   const { t } = useTranslation();
   return data.length > 0 ? (
     <Stack gap="0" p="0">
-      <ScrollArea.Autosize type="hover" mah={200} p="8px" pr="0">
-        <Box w="250px">
+      <ScrollArea.Autosize type="hover" mah={maxHeight} p="8px" pr="0">
+        <Box w={width}>
           <Tree
             data={data}
             tree={tree}
@@ -235,19 +244,29 @@ function ScrollableTree({
           />
         </Box>
       </ScrollArea.Autosize>
-      <Box
-        style={{
-          borderTopStyle: "solid",
-          borderTopWidth: "1px",
-          borderColor: "var(--mantine-color-gray-2)",
-        }}
-      >
-        <Anchor onClick={onClear}>
-          <Text size="xs" px="sm" py="6px">
-            {t("common.clear")}
-          </Text>
-        </Anchor>
-      </Box>
+      {(selectedCount !== undefined || !readOnly) && (
+        <Group
+          justify="space-between"
+          px="sm"
+          py="6px"
+          style={{
+            borderTopStyle: "solid",
+            borderTopWidth: "1px",
+            borderColor: "var(--mantine-color-gray-2)",
+          }}
+        >
+          {selectedCount !== undefined && (
+            <Text size="xs" c="dimmed">
+              {t("log.entitySelector.selectedCount", { count: selectedCount })}
+            </Text>
+          )}
+          {!readOnly && (
+            <Anchor onClick={onClear}>
+              <Text size="xs">{t("common.clear")}</Text>
+            </Anchor>
+          )}
+        </Group>
+      )}
     </Stack>
   ) : (
     <Text c="var(--mantine-color-gray-6)" p="sm" size="sm">
@@ -324,6 +343,7 @@ function CheckTreeNode({
   expanded,
   elementProps,
   tree,
+  readOnly = false,
 }: {
   repoId: string;
   entityRefs: string[];
@@ -332,6 +352,7 @@ function CheckTreeNode({
   expanded: boolean;
   elementProps: any;
   tree: UseTreeReturnType;
+  readOnly?: boolean;
 }) {
   const loading = useLogEntityChildrenFetcher({
     repoId,
@@ -343,6 +364,9 @@ function CheckTreeNode({
   const indeterminate = !checked && hasAnyChildNodeChecked(node, entityRefs);
 
   const handleCheck = () => {
+    if (readOnly) {
+      return;
+    }
     if (!checked) {
       onChange([...entityRefs, node.value]);
     } else {
@@ -364,6 +388,7 @@ function CheckTreeNode({
           checked={checked}
           indeterminate={indeterminate}
           onClick={handleCheck}
+          disabled={readOnly}
           size="xs"
         />
         <Space w="6px" />
@@ -418,7 +443,16 @@ export function MultiEntitySelector({
   repoId,
   entityRefs,
   onChange,
-}: MultiEntitySelectorProps) {
+  width,
+  maxHeight,
+  withSelectedCount = false,
+  readOnly = false,
+}: MultiEntitySelectorProps & {
+  width?: string;
+  maxHeight?: number;
+  withSelectedCount?: boolean;
+  readOnly?: boolean;
+}) {
   const data = useLogEntitiesTreeData(repoId, entityRefs);
   const tree = useTree({});
 
@@ -435,9 +469,14 @@ export function MultiEntitySelector({
           expanded={expanded}
           elementProps={elementProps}
           tree={tree}
+          readOnly={readOnly}
         />
       )}
       onClear={() => onChange([])}
+      width={width}
+      maxHeight={maxHeight}
+      selectedCount={withSelectedCount ? entityRefs.length : undefined}
+      readOnly={readOnly}
     />
   );
 }

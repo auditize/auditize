@@ -1,15 +1,10 @@
-import { useQuery } from "@tanstack/react-query";
-
 import { useAuthenticatedUser } from "../auth";
-import { getAllMyRepos } from "../repo";
+import { useAssignableRepoListQuery } from "../repo";
 import { Permissions } from "./types";
 
 export function usePermissionsNormalizer() {
   const { currentUser } = useAuthenticatedUser();
-  const assignableReposQuery = useQuery({
-    queryKey: ["repos", "available-for-permissions"],
-    queryFn: () => getAllMyRepos({}),
-  });
+  const assignableReposQuery = useAssignableRepoListQuery();
   const assignablePerms = currentUser.permissions;
 
   return (perms: Permissions) => ({

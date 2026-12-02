@@ -102,6 +102,13 @@ export async function deleteRepo(repoId: string): Promise<void> {
   await reqDelete("/repos/" + repoId);
 }
 
+export function useAssignableRepoListQuery() {
+  return useQuery({
+    queryKey: ["repos", "available-for-permissions"],
+    queryFn: () => getAllMyRepos({}),
+  });
+}
+
 export function useLogRepoListQuery({
   enabled = true,
 }: { enabled?: boolean } = {}) {

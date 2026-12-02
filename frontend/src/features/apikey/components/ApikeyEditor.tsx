@@ -20,6 +20,7 @@ import {
   WithPermissionManagement,
 } from "@/features/permissions";
 import { Permissions } from "@/features/permissions/types";
+import { useRolesEditorState } from "@/features/roles";
 
 import {
   createApikey,
@@ -83,6 +84,7 @@ function ApikeyEditor({
   onTabChange,
   permissions,
   onChange,
+  rolesState,
   children,
   readOnly = false,
 }: {
@@ -91,6 +93,7 @@ function ApikeyEditor({
   onTabChange: (tab: PermissionManagementTab) => void;
   permissions: Permissions;
   onChange: (permissions: Permissions) => void;
+  rolesState: ReturnType<typeof useRolesEditorState>;
   children: React.ReactNode;
   readOnly?: boolean;
 }) {
@@ -100,6 +103,10 @@ function ApikeyEditor({
       onTabChange={onTabChange}
       permissions={permissions}
       onChange={onChange}
+      roles={rolesState.roles}
+      onRolesChange={rolesState.setRoles}
+      rolesReadOnly={!rolesState.canGrantRoles}
+      rolesValidationAttempt={rolesState.validationAttempt}
       readOnly={readOnly}
     >
       <Stack gap={"sm"}>
@@ -191,6 +198,7 @@ export function ApikeyCreation({
 }) {
   const { t } = useTranslation();
   const { form, permissions, setPermissions } = useApiKeyEditorState(!!opened);
+  const rolesState = useRolesEditorState(!!opened);
   const normalizePermissions = usePermissionsNormalizer();
   const [secret, setSecret] = useState<string | null>(null);
   const [selectedTab, setSelectedTab] =
@@ -208,12 +216,19 @@ export function ApikeyCreation({
       opened={!!opened}
       onClose={onClose}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         createApikey({
           ...form.values,
           permissions: normalizePermissions(permissions),
+          ...rolesState.rolesPayload(),
         })
       }
       onSaveSuccess={(data) => {
@@ -230,6 +245,7 @@ export function ApikeyCreation({
         onTabChange={setSelectedTab}
         permissions={permissions}
         onChange={(perms) => setPermissions(perms)}
+        rolesState={rolesState}
         readOnly={!!secret}
       >
         <SecretCreation value={secret} />
@@ -249,6 +265,7 @@ export function ApikeyEdition({
 }) {
   const { form, permissions, setPermissions } =
     useApiKeyEditorState(!!apikeyId);
+  const rolesState = useRolesEditorState(!!apikeyId);
   const normalizePermissions = usePermissionsNormalizer();
   const [selectedTab, setSelectedTab] =
     usePermissionManagementTabState(!!apikeyId);
@@ -263,15 +280,23 @@ export function ApikeyEdition({
         const { name } = data;
         form.setValues({ name });
         setPermissions(data.permissions);
+        rolesState.setRoles(data.roles);
       }}
       title={t("apikey.edit.title")}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         updateApikey(apikeyId!, {
           ...form.values,
           permissions: normalizePermissions(permissions),
+          ...rolesState.rolesPayload(),
         })
       }
       queryKeyForInvalidation={["apikeys"]}
@@ -285,6 +310,7 @@ export function ApikeyEdition({
         onChange={(perms) => {
           setPermissions(perms);
         }}
+        rolesState={rolesState}
         readOnly={readOnly}
       >
         {!readOnly && <SecretUpdate apikeyId={apikeyId!} />}

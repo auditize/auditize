@@ -230,6 +230,9 @@ export default {
     downloadAttachment: "Télécharger la pièce jointe",
     downloadLog: "Télécharger le journal en JSON",
     entity: "Entité",
+    entitySelector: {
+      selectedCount: "{{count}} sélectionné(s)",
+    },
     list: {
       columnSelector: {
         tooltip: "Sélectionner les colonnes",
@@ -337,6 +340,7 @@ export default {
     tab: {
       general: "Général",
       permissions: "Permissions",
+      roles: "Rôles",
     },
     read: "Lecture",
     write: "Écriture",
@@ -355,6 +359,96 @@ export default {
       partial: "partiel",
       superadmin: "Super administrateur",
       none: "aucune",
+    },
+  },
+  role: {
+    section: {
+      overall: "Général",
+      administration: "Administration",
+      logs: "Journaux",
+    },
+    logs: {
+      tab: {
+        all: "Tous les dépôts",
+        per: "Par dépôt",
+      },
+      all: {
+        intro: "Tous les dépôts, y compris les futurs.",
+      },
+      per: {
+        intro:
+          "Dépôts sélectionnés uniquement, en plus de « Tous les dépôts ».",
+        allLogRolesAlert:
+          "Les rôles <b>Lecteur de journaux</b> et <b>Rédacteur de journaux</b> sont déjà accordés sur tous les dépôts, dans l'onglet <b>Tous les dépôts</b>.",
+      },
+    },
+    repo: {
+      add: "Ajouter un dépôt…",
+      empty: "Aucun rôle spécifique à un dépôt.",
+    },
+    lock: {
+      via: "Via {{role}}",
+      viaAll: "Via « Tous les dépôts »",
+      help: {
+        included:
+          "Déjà accordé par <b>{{role}}</b>, qui inclut toutes les permissions de ce rôle.",
+        all: "Déjà accordé sur tous les dépôts, dans l'onglet <b>Tous les dépôts</b>.",
+      },
+    },
+    admin: {
+      repoAlert:
+        "Le rôle <b>Administrateur</b> accorde déjà toutes les permissions sur tous les dépôts.",
+    },
+    perm: {
+      read: "Lecture",
+      write: "Écriture",
+      users: "Utilisateurs",
+      apikeys: "Clés d'API",
+      repos: "Dépôts",
+      logs: "Journaux",
+      logsPartial: "Journaux (entités sélectionnées)",
+    },
+    partial: {
+      switch: "Lecture partielle",
+      required: "Sélectionnez au moins une entité",
+      blockedAll:
+        "Indisponible : le rôle Lecteur de journaux est déjà accordé sur tous les dépôts",
+    },
+    roles: {
+      admin: {
+        name: "Administrateur",
+        description:
+          "Toutes les permissions : administration et tous les dépôts.",
+      },
+      config_viewer: {
+        name: "Lecteur de configuration",
+        description:
+          "Accès en lecture seule à la configuration (pas aux journaux).",
+      },
+      user_manager: {
+        name: "Gestionnaire d'utilisateurs",
+        description: "Les utilisateurs et leurs rôles.",
+      },
+      apikey_manager: {
+        name: "Gestionnaire de clés d'API",
+        description: "Les clés d'API et leurs rôles.",
+      },
+      repo_manager: {
+        name: "Gestionnaire de dépôts",
+        description: "Les dépôts et leurs profils de traduction des journaux.",
+      },
+      log_reader: {
+        name: "Lecteur de journaux",
+        description: "Accès à tous les journaux.",
+      },
+      log_reader_partial: {
+        name: "Lecteur de journaux",
+        description: "Accès aux journaux des entités sélectionnées uniquement.",
+      },
+      log_writer: {
+        name: "Rédacteur de journaux",
+        description: "Envoi de journaux.",
+      },
     },
   },
   common: {

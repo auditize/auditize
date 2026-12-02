@@ -15,6 +15,7 @@ import {
   usePermissionsNormalizer,
   WithPermissionManagement,
 } from "@/features/permissions";
+import { useRolesEditorState } from "@/features/roles";
 
 import { createUser, getUser, updateUser } from "../api";
 
@@ -58,6 +59,7 @@ function UserEditor({
   onTabChange,
   permissions,
   onChange,
+  rolesState,
   readOnly = false,
 }: {
   form: UseFormReturnType<any>;
@@ -65,6 +67,7 @@ function UserEditor({
   onTabChange: (tab: PermissionManagementTab) => void;
   permissions: Permissions;
   onChange: (permissions: Permissions) => void;
+  rolesState: ReturnType<typeof useRolesEditorState>;
   readOnly?: boolean;
 }) {
   const { t } = useTranslation();
@@ -75,6 +78,10 @@ function UserEditor({
       onTabChange={onTabChange}
       permissions={permissions}
       onChange={onChange}
+      roles={rolesState.roles}
+      onRolesChange={rolesState.setRoles}
+      rolesReadOnly={!rolesState.canGrantRoles}
+      rolesValidationAttempt={rolesState.validationAttempt}
       readOnly={readOnly}
     >
       <Stack gap={"sm"}>
@@ -124,6 +131,7 @@ export function UserCreation({
 }) {
   const { t } = useTranslation();
   const { form, permissions, setPermissions } = useUserEditorState(!!opened);
+  const rolesState = useRolesEditorState(!!opened);
   const normalizePermissions = usePermissionsNormalizer();
   const [selectedTab, setSelectedTab] =
     usePermissionManagementTabState(!!opened);
@@ -134,12 +142,19 @@ export function UserCreation({
       opened={!!opened}
       onClose={onClose}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         createUser({
           ...form.values,
           permissions: normalizePermissions(permissions),
+          ...rolesState.rolesPayload(),
         })
       }
       queryKeyForInvalidation={["users"]}
@@ -150,6 +165,7 @@ export function UserCreation({
         onTabChange={setSelectedTab}
         permissions={permissions}
         onChange={(perms) => setPermissions(perms)}
+        rolesState={rolesState}
       />
     </ResourceCreation>
   );
@@ -166,6 +182,7 @@ export function UserEdition({
 }) {
   const { t } = useTranslation();
   const { form, permissions, setPermissions } = useUserEditorState(!!userId);
+  const rolesState = useRolesEditorState(!!userId);
   const normalizePermissions = usePermissionsNormalizer();
   const [selectedTab, setSelectedTab] =
     usePermissionManagementTabState(!!userId);
@@ -180,15 +197,23 @@ export function UserEdition({
         const { firstName, lastName, email, lang } = data;
         form.setValues({ firstName, lastName, email, lang });
         setPermissions(data.permissions);
+        rolesState.setRoles(data.roles);
       }}
       title={t("user.edit.title")}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         updateUser(userId!, {
           ...form.values,
           permissions: normalizePermissions(permissions),
+          ...rolesState.rolesPayload(),
         })
       }
       queryKeyForInvalidation={["users"]}
@@ -202,6 +227,7 @@ export function UserEdition({
         onChange={(perms) => {
           setPermissions(perms);
         }}
+        rolesState={rolesState}
         readOnly={readOnly}
       />
     </ResourceEdition>

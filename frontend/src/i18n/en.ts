@@ -226,6 +226,9 @@ export default {
     downloadAttachment: "Download attachment",
     downloadLog: "Download log as JSON",
     entity: "Entity",
+    entitySelector: {
+      selectedCount: "{{count}} selected",
+    },
     list: {
       columnSelector: {
         tooltip: "Select columns",
@@ -333,6 +336,7 @@ export default {
     tab: {
       general: "General",
       permissions: "Permissions",
+      roles: "Roles",
     },
     read: "Read",
     write: "Write",
@@ -351,6 +355,93 @@ export default {
       partial: "partial",
       superadmin: "Superadmin",
       none: "none",
+    },
+  },
+  role: {
+    section: {
+      overall: "Overall",
+      administration: "Administration",
+      logs: "Logs",
+    },
+    logs: {
+      tab: {
+        all: "All repositories",
+        per: "Per repository",
+      },
+      all: {
+        intro: "Every repository, including future ones.",
+      },
+      per: {
+        intro: "Selected repositories only, on top of “All repositories”.",
+        allLogRolesAlert:
+          "The <b>Log Reader</b> and <b>Log Writer</b> roles are already granted on every repository, in the <b>All repositories</b> tab.",
+      },
+    },
+    repo: {
+      add: "Add a repository…",
+      empty: "No repository-specific role.",
+    },
+    lock: {
+      via: "Via {{role}}",
+      viaAll: "Via “All repositories”",
+      help: {
+        included:
+          "Already granted by <b>{{role}}</b>, which includes all of this role's permissions.",
+        all: "Already granted on every repository, in the <b>All repositories</b> tab.",
+      },
+    },
+    admin: {
+      repoAlert:
+        "The <b>Admin</b> role already grants every permission on every repository.",
+    },
+    perm: {
+      read: "Read",
+      write: "Write",
+      users: "Users",
+      apikeys: "API keys",
+      repos: "Repositories",
+      logs: "Logs",
+      logsPartial: "Logs (selected entities)",
+    },
+    partial: {
+      switch: "Partial reading",
+      required: "Select at least one entity",
+      blockedAll:
+        "Not available: Log Reader is already granted on all repositories",
+    },
+    roles: {
+      admin: {
+        name: "Admin",
+        description: "Every permission: administration and all repositories.",
+      },
+      config_viewer: {
+        name: "Configuration Viewer",
+        description: "Read-only access to the configuration (not to the logs).",
+      },
+      user_manager: {
+        name: "User Manager",
+        description: "Users and their roles.",
+      },
+      apikey_manager: {
+        name: "API Key Manager",
+        description: "API keys and their roles.",
+      },
+      repo_manager: {
+        name: "Repository Manager",
+        description: "Repositories and their log i18n profiles.",
+      },
+      log_reader: {
+        name: "Log Reader",
+        description: "Access to all logs.",
+      },
+      log_reader_partial: {
+        name: "Log Reader",
+        description: "Access to logs of selected entities only.",
+      },
+      log_writer: {
+        name: "Log Writer",
+        description: "Log submission.",
+      },
     },
   },
   common: {

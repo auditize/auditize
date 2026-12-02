@@ -1,5 +1,6 @@
 import { CurrentUserInfo } from "@/features/auth/api";
 import { Permissions } from "@/features/permissions";
+import { Roles } from "@/features/roles";
 import {
   PagePaginationInfo,
   reqDelete,
@@ -15,9 +16,11 @@ export interface UserCreation {
   email: string;
   lang: string;
   permissions: Permissions;
+  roles?: Roles;
 }
 
 export interface User extends UserCreation {
+  roles: Roles;
   id: string;
   createdAt: string;
   authenticatedAt: string | null;
@@ -29,6 +32,7 @@ export type UserUpdate = {
   email?: string;
   lang?: string;
   permissions?: Permissions;
+  roles?: Roles;
 };
 
 export type UserMeUpdate = {

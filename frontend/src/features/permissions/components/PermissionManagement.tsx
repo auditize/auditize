@@ -1,11 +1,10 @@
 import { Chip, Divider, Group, rem, Stack, Switch, Table } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { Section } from "@/components/Section";
 import { useAuthenticatedUser } from "@/features/auth";
 import { MultiEntitySelectorPicker } from "@/features/log";
-import { getAllMyRepos } from "@/features/repo";
+import { useAssignableRepoListQuery } from "@/features/repo";
 
 import {
   ApplicablePermissions,
@@ -183,11 +182,7 @@ function LogsPermissionManagement({
   const { t } = useTranslation();
 
   // NB: silent loading and error handling here
-  const reposQuery = useQuery({
-    queryKey: ["repos", "available-for-permissions"],
-    queryFn: () => getAllMyRepos({}),
-    placeholderData: [],
-  });
+  const reposQuery = useAssignableRepoListQuery();
 
   // Convert the array of repo permissions to an object for easier handling
   const repoPerms = Object.fromEntries(
