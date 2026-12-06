@@ -19,7 +19,7 @@ import {
   UseTreeReturnType,
 } from "@mantine/core";
 import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
-import { useQuery } from "@tanstack/react-query";
+import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -60,12 +60,29 @@ function hasAnyChildNodeChecked(node: TreeNodeData, checkNodeValues: string[]) {
   return false;
 }
 
+// Query key of the entities whose parent is parentEntityRef (or of the top
+// entities if parentEntityRef is not set)
+function logEntitiesQueryKey(repoId: string, parentEntityRef?: string | null) {
+  return parentEntityRef
+    ? ["logEntities", repoId, parentEntityRef]
+    : ["logEntities", repoId];
+}
+
+// NB: the requests go through the query cache, so that the selected entities
+// are displayed without delay once they have been loaded
 async function getLogEntitySiblings(
+  queryClient: QueryClient,
   repoId: string,
   entityRef: string,
 ): Promise<LogEntity[]> {
-  const entity = await getLogEntity(repoId, entityRef);
-  return getAllLogEntities(repoId, entity.parentEntityRef);
+  const entity = await queryClient.fetchQuery({
+    queryKey: ["logEntity", repoId, entityRef],
+    queryFn: () => getLogEntity(repoId, entityRef),
+  });
+  return queryClient.fetchQuery({
+    queryKey: logEntitiesQueryKey(repoId, entity.parentEntityRef),
+    queryFn: () => getAllLogEntities(repoId, entity.parentEntityRef),
+  });
 }
 
 function logEntityToTreeNodeData(entity: LogEntity): TreeNodeData {
@@ -77,40 +94,60 @@ function logEntityToTreeNodeData(entity: LogEntity): TreeNodeData {
   };
 }
 
+// Load the ancestors of an entity (and their siblings) and attach them to the
+// tree data (in place)
+async function completeTreeDataWithEntity(
+  queryClient: QueryClient,
+  repoId: string,
+  data: TreeNodeData[],
+  entityRef: string,
+): Promise<void> {
+  let lookedUpEntityRef = entityRef;
+  let lookedUpEntitySiblingNodes: TreeNodeData[] = [];
+  while (true) {
+    const entitySiblings = await getLogEntitySiblings(
+      queryClient,
+      repoId,
+      lookedUpEntityRef,
+    );
+    const parentEntityRef = entitySiblings[0].parentEntityRef!;
+    const entitySiblingNodes = entitySiblings.map(logEntityToTreeNodeData);
+    const entityNode = findNode(entitySiblingNodes, lookedUpEntityRef)!;
+    if (lookedUpEntitySiblingNodes.length > 0) {
+      entityNode.children = lookedUpEntitySiblingNodes;
+    }
+    lookedUpEntitySiblingNodes = entitySiblingNodes;
+    const parentNode = findNode(data, parentEntityRef);
+    if (parentNode) {
+      parentNode.children = lookedUpEntitySiblingNodes;
+      break;
+    } else {
+      lookedUpEntityRef = parentEntityRef;
+    }
+  }
+}
+
+// Load the missing entities into the tree data (in place) and return the refs
+// of the entities that could not be loaded (e.g. entity removed by log
+// expiration), without letting them prevent the other entities from loading
 async function completeTreeData(
+  queryClient: QueryClient,
   repoId: string,
   data: TreeNodeData[],
   entityRefs: string[],
-): Promise<void> {
+): Promise<string[]> {
+  const unresolvedEntityRefs: string[] = [];
   for (const entityRef of entityRefs) {
-    const entityNode = findNode(data, entityRef);
-    if (entityNode) {
+    if (findNode(data, entityRef)) {
       continue;
     }
-
-    let lookedUpEntityRef = entityRef;
-    let lookedUpEntitySiblingNodes: TreeNodeData[] = [];
-    while (true) {
-      const entitySiblings = await getLogEntitySiblings(
-        repoId,
-        lookedUpEntityRef,
-      );
-      const parentEntityRef = entitySiblings[0].parentEntityRef!;
-      const entitySiblingNodes = entitySiblings.map(logEntityToTreeNodeData);
-      const entityNode = findNode(entitySiblingNodes, lookedUpEntityRef)!;
-      if (lookedUpEntitySiblingNodes.length > 0) {
-        entityNode.children = lookedUpEntitySiblingNodes;
-      }
-      lookedUpEntitySiblingNodes = entitySiblingNodes;
-      const parentNode = findNode(data, parentEntityRef);
-      if (parentNode) {
-        parentNode.children = lookedUpEntitySiblingNodes;
-        break;
-      } else {
-        lookedUpEntityRef = parentEntityRef;
-      }
+    try {
+      await completeTreeDataWithEntity(queryClient, repoId, data, entityRef);
+    } catch {
+      unresolvedEntityRefs.push(entityRef);
     }
   }
+  return unresolvedEntityRefs;
 }
 
 function useLogEntityChildrenFetcher({
@@ -125,13 +162,16 @@ function useLogEntityChildrenFetcher({
   expanded: boolean;
 }): boolean {
   const query = useQuery({
-    queryKey: ["logEntities", repoId, node.value],
+    queryKey: logEntitiesQueryKey(repoId, node.value),
     queryFn: () => getAllLogEntities(repoId!, node.value),
     enabled: expanded && node.children?.length === 0,
   });
 
   useEffect(() => {
-    if (query.data) {
+    // NB: query.data may come from the cache while the children have already
+    // been loaded (e.g. by completeTreeData): don't replace them, as it would
+    // drop the descendants already attached to them
+    if (query.data && node.children?.length === 0) {
       node.children = query.data.map(logEntityToTreeNodeData);
       // force tree to re-render
       if (expanded) {
@@ -144,35 +184,61 @@ function useLogEntityChildrenFetcher({
 }
 
 function useLogEntitiesTreeData(repoId: string, entityRefs: string[]) {
+  const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: ["logEntities", repoId],
+    queryKey: logEntitiesQueryKey(repoId),
     queryFn: () => getAllLogEntities(repoId),
     enabled: !!repoId,
   });
   const [data, setData] = useState<TreeNodeData[]>([]);
   const [dataRepoId, setDataRepoId] = useState<string | null>(null);
+  // Selected entities that could not be loaded: they are not looked up again,
+  // so that the tree is displayed anyway instead of loading forever
+  const [unresolvedEntityRefs, setUnresolvedEntityRefs] = useState<string[]>(
+    [],
+  );
 
   useEffect(() => {
     if (query.data) {
       setData(() => query.data.map(logEntityToTreeNodeData));
       setDataRepoId(repoId);
+      setUnresolvedEntityRefs([]);
     }
   }, [query.data]);
 
+  // Make sure the data we are working on is for the current repo
+  const dataReady = dataRepoId === repoId;
+  const needsCompletion =
+    dataReady &&
+    data.length > 0 &&
+    entityRefs.some(
+      (entityRef) =>
+        !unresolvedEntityRefs.includes(entityRef) && !findNode(data, entityRef),
+    );
+
   useEffect(() => {
-    if (
-      dataRepoId === repoId && // make sure the data we are working on is for the current repo
-      data.length > 0 &&
-      entityRefs.length > 0 &&
-      entityRefs.some((entityRef) => !findNode(data, entityRef))
-    ) {
-      completeTreeData(repoId!, data, entityRefs).then(() =>
-        setData((data) => data),
-      );
+    if (needsCompletion) {
+      completeTreeData(
+        queryClient,
+        repoId!,
+        data,
+        entityRefs.filter((ref) => !unresolvedEntityRefs.includes(ref)),
+      ).then((unresolved) => {
+        // completeTreeData mutates data in place: return a new array
+        // reference so that React re-renders the tree with the completed nodes
+        setData((data) => [...data]);
+        if (unresolved.length > 0) {
+          setUnresolvedEntityRefs((refs) => [...refs, ...unresolved]);
+        }
+      });
     }
   }, [data, entityRefs]);
 
-  return data;
+  // NB: if the root entities cannot be loaded, stop loading and let the tree
+  // display its empty state
+  const loading = !!repoId && !query.isError && (!dataReady || needsCompletion);
+
+  return { data, loading };
 }
 
 function TreeNodeExpander({
@@ -212,6 +278,7 @@ function TreeNodeExpander({
 
 function ScrollableTree({
   data,
+  loading,
   tree,
   renderNode,
   onClear,
@@ -221,6 +288,7 @@ function ScrollableTree({
   readOnly = false,
 }: {
   data: TreeNodeData[];
+  loading: boolean;
   tree: UseTreeReturnType;
   renderNode: (payload: RenderTreeNodePayload) => React.ReactNode;
   onClear: () => void;
@@ -231,6 +299,13 @@ function ScrollableTree({
   readOnly?: boolean;
 }) {
   const { t } = useTranslation();
+  if (loading) {
+    return (
+      <Group justify="center" w={width} p="md">
+        <Loader size="sm" />
+      </Group>
+    );
+  }
   return data.length > 0 ? (
     <Stack gap="0" p="0">
       <ScrollArea.Autosize type="hover" mah={maxHeight} p="8px" pr="0">
@@ -410,12 +485,13 @@ export function EntitySelector({
   onChange: (value: string) => void;
 }) {
   const entityRefs = useMemo(() => (entityRef ? [entityRef] : []), [entityRef]);
-  const data = useLogEntitiesTreeData(repoId!, entityRefs);
+  const { data, loading } = useLogEntitiesTreeData(repoId!, entityRefs);
   const tree = useTree({});
 
   return (
     <ScrollableTree
       data={data}
+      loading={loading}
       tree={tree}
       renderNode={({ node, expanded, elementProps, tree }) => (
         <TreeNode
@@ -453,12 +529,13 @@ export function MultiEntitySelector({
   withSelectedCount?: boolean;
   readOnly?: boolean;
 }) {
-  const data = useLogEntitiesTreeData(repoId, entityRefs);
+  const { data, loading } = useLogEntitiesTreeData(repoId, entityRefs);
   const tree = useTree({});
 
   return (
     <ScrollableTree
       data={data}
+      loading={loading}
       tree={tree}
       renderNode={({ node, expanded, elementProps, tree }) => (
         <CheckTreeNode

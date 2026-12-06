@@ -26,6 +26,10 @@ export function SearchParamFieldPopover({
       opened={opened}
       onChange={onChange}
       keepMounted
+      // Unlike the default "activity" mode, "display-none" lets effects run
+      // while the popover is closed (e.g. EntitySelector preloading the
+      // ancestors of the selected entity)
+      keepMountedMode="display-none"
       trapFocus={focusTrap}
       withinPortal={false}
       shadow="md"
