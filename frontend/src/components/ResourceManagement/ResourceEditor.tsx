@@ -70,6 +70,19 @@ function ResourceEditor({
       padding="lg"
       opened={opened}
       onClose={onClose}
+      // Make the modal body the scroll container (instead of the modal content)
+      // so that the loading overlay, positioned relatively to the modal content,
+      // always covers the visible area of the modal with its loader centered,
+      // whatever the scroll position.
+      styles={{
+        content: {
+          position: "relative",
+          display: "flex",
+          flexDirection: "column",
+          overflow: "hidden",
+        },
+        body: { flex: "1 1 auto", minHeight: 0, overflowY: "auto" },
+      }}
     >
       <Box px={"lg"}>
         <LoadingOverlay visible={opened && (isLoading || mutation.isPending)} />
