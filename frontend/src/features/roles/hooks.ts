@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { useAuthenticatedUser } from "@/features/auth";
 
-import { emptyRoles, invalidRepoRoles, toApiRoles } from "./engine";
+import { emptyRoles, hasIncompleteRepoRoles } from "./engine";
 import { Roles } from "./types";
 
 // State of the roles of a user or API key being edited.
@@ -29,14 +29,13 @@ export function useRolesEditorState(opened: boolean) {
     validationAttempt,
     // Return false (and notify the roles editor) if the roles cannot be saved
     validateRoles: () => {
-      if (canGrantRoles && invalidRepoRoles(roles).length > 0) {
+      if (canGrantRoles && hasIncompleteRepoRoles(roles)) {
         setValidationAttempt((attempt) => attempt + 1);
         return false;
       }
       return true;
     },
-    rolesPayload: (): { roles?: Roles } =>
-      canGrantRoles ? { roles: toApiRoles(roles) } : {},
+    rolesPayload: (): { roles?: Roles } => (canGrantRoles ? { roles } : {}),
   };
 }
 

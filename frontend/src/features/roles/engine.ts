@@ -1,14 +1,11 @@
-// Pure functions implementing the roles rules of the backend
-// (see normalize_roles in backend/src/auditize/roles/service.py):
-// - the global admin role includes every other role,
-// - the global log_reader role includes the log_reader and log_reader_partial
-//   repo roles,
-// - the global log_writer role includes the log_writer repo roles,
-// - log_reader and log_reader_partial cannot be combined on a repository.
+// Pure functions implementing the roles editing logic of the UI.
+// The roles are sent to the API as edited: the API normalizes them, the most
+// encompassing role always removing the roles it includes (see the `roles`
+// field of the user and API key creation / update endpoints in the OpenAPI
+// documentation).
 // Roles included in another role are kept in the UI state (so that they show
 // up again when the including role is unchecked): their "checked by default"
-// state is derived from the including role (see *LockReason), and they are
-// only removed when the roles are sent to the API (see toApiRoles).
+// state is derived from the including role (see *LockReason).
 // Likewise, the readable entities of a repository are kept when partial log
 // reading is disabled, so that they show up again when it is re-enabled.
 import { GlobalRole, RepoRole, RepoRoles, Roles } from "./types";
@@ -46,33 +43,6 @@ export function repoRoleLockReason(
     return { kind: "all", via: "log_writer" };
   }
   return null;
-}
-
-// Convert the roles edited in the UI to the format expected by the API.
-// NB: the API normalizes the roles itself, but its input validation happens
-// before: the repo roles included in a global role are removed since they
-// may be invalid (e.g. partial log reading without entity, which cannot be
-// fixed in the UI as the card is locked), and so are repositories without role
-export function toApiRoles(roles: Roles): Roles {
-  return {
-    globalRoles: [...roles.globalRoles],
-    repoRoles: roles.globalRoles.includes("admin")
-      ? []
-      : roles.repoRoles
-          .map((repoRoles) => {
-            const apiRoles = repoRoles.roles.filter(
-              (role) => repoRoleLockReason(roles, role) === null,
-            );
-            return {
-              repoId: repoRoles.repoId,
-              roles: apiRoles,
-              readableEntities: apiRoles.includes("log_reader_partial")
-                ? repoRoles.readableEntities ?? []
-                : null,
-            };
-          })
-          .filter((repoRoles) => repoRoles.roles.length > 0),
-  };
 }
 
 function updateRepoRoles(
@@ -188,13 +158,16 @@ export function removeRepoRoles(roles: Roles, repoId: string): Roles {
   };
 }
 
-// Return the ids of the repositories with partial log reading but no entity
-export function invalidRepoRoles(roles: Roles): string[] {
-  return toApiRoles(roles)
-    .repoRoles.filter(
+// Whether some repo roles are incomplete, i.e. a repository has (effective)
+// partial log reading but no entity: the API would drop the role, so the roles
+// must be fixed before being saved
+export function hasIncompleteRepoRoles(roles: Roles): boolean {
+  return (
+    repoRoleLockReason(roles, "log_reader_partial") === null &&
+    roles.repoRoles.some(
       (repoRoles) =>
         repoRoles.roles.includes("log_reader_partial") &&
         (repoRoles.readableEntities ?? []).length === 0,
     )
-    .map((repoRoles) => repoRoles.repoId);
+  );
 }

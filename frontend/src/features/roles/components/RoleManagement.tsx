@@ -14,7 +14,7 @@ import { Trans, useTranslation } from "react-i18next";
 
 import {
   globalRoleLockReason,
-  invalidRepoRoles,
+  hasIncompleteRepoRoles,
   toggleGlobalRole,
 } from "../engine";
 import { GlobalRole, Roles } from "../types";
@@ -223,7 +223,7 @@ export function RoleManagement({
 }) {
   const [selectedLogsTab, setSelectedLogsTab] = useState<LogsTab>("all");
   useEffect(() => {
-    if (validationAttempt > 0 && invalidRepoRoles(roles).length > 0) {
+    if (validationAttempt > 0 && hasIncompleteRepoRoles(roles)) {
       setSelectedLogsTab("per");
     }
   }, [validationAttempt]);
