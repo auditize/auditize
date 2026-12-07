@@ -1,5 +1,3 @@
-from copy import deepcopy
-
 import pytest
 from httpx import Response
 
@@ -143,23 +141,11 @@ class BaseRoleTests:
             )
         assert resp.json()["roles"] == {"global_roles": [], "repo_roles": []}
 
-    async def test_create_roles_normalization_admin(self, repo: PreparedRepo):
-        await self._assert_create_roles(
-            {
-                "global_roles": ["log_reader", "admin", "config_viewer"],
-                "repo_roles": [{"repo_id": repo.id, "roles": ["log_writer"]}],
-            },
-            {
-                "global_roles": ["admin"],
-                "repo_roles": [],
-            },
-        )
-
-    async def test_create_roles_normalization_global_log_reader(
-        self, repo_builder: RepoBuilder
-    ):
+    async def test_create_roles_normalization(self, repo_builder: RepoBuilder):
+        # NB: the normalization rules are tested in test_roles_service.py
         repo_1 = await repo_builder({})
         repo_2 = await repo_builder({})
+        repo_3 = await repo_builder({})
         await self._assert_create_roles(
             {
                 "global_roles": ["log_reader"],
@@ -170,6 +156,7 @@ class BaseRoleTests:
                         "roles": ["log_reader_partial"],
                         "readable_entities": ["customer:1"],
                     },
+                    {"repo_id": repo_3.id, "roles": []},
                 ],
             },
             {
@@ -181,58 +168,6 @@ class BaseRoleTests:
                         "readable_entities": None,
                     },
                 ],
-            },
-        )
-
-    async def test_create_roles_normalization_global_log_writer(
-        self, repo_builder: RepoBuilder
-    ):
-        repo_1 = await repo_builder({})
-        repo_2 = await repo_builder({})
-        await self._assert_create_roles(
-            {
-                "global_roles": ["log_writer"],
-                "repo_roles": [
-                    {
-                        "repo_id": repo_1.id,
-                        "roles": ["log_reader_partial", "log_writer"],
-                        "readable_entities": ["customer:1"],
-                    },
-                    {"repo_id": repo_2.id, "roles": ["log_writer"]},
-                ],
-            },
-            {
-                "global_roles": ["log_writer"],
-                "repo_roles": [
-                    {
-                        "repo_id": repo_1.id,
-                        "roles": ["log_reader_partial"],
-                        "readable_entities": ["customer:1"],
-                    },
-                ],
-            },
-        )
-
-    async def test_create_roles_normalization_global_log_reader_and_writer(
-        self, repo_builder: RepoBuilder
-    ):
-        repo_1 = await repo_builder({})
-        repo_2 = await repo_builder({})
-        await self._assert_create_roles(
-            {
-                "global_roles": ["log_writer", "log_reader"],
-                "repo_roles": [
-                    {"repo_id": repo_1.id, "roles": ["log_reader", "log_writer"]},
-                    {
-                        "repo_id": repo_2.id,
-                        "roles": ["log_reader_partial"],
-                        "readable_entities": ["customer:1"],
-                    },
-                ],
-            },
-            {
-                "global_roles": ["log_reader", "log_writer"],
-                "repo_roles": [],
             },
         )
 
@@ -264,98 +199,13 @@ class BaseRoleTests:
             {"global_roles": ["unknown"]},
             # repo role used as a global role
             {"global_roles": ["log_reader_partial"]},
-            # duplicated global role
-            {"global_roles": ["log_reader", "log_reader"]},
             # unknown repo role
-            {"repo_roles": [{"repo_id": "REPO", "roles": ["unknown"]}]},
+            {"repo_roles": [{"repo_id": UNKNOWN_UUID, "roles": ["unknown"]}]},
             # global role used as a repo role
-            {"repo_roles": [{"repo_id": "REPO", "roles": ["config_viewer"]}]},
-            # duplicated repo role
-            {
-                "repo_roles": [
-                    {"repo_id": "REPO", "roles": ["log_writer", "log_writer"]}
-                ]
-            },
-            # empty repo roles
-            {"repo_roles": [{"repo_id": "REPO", "roles": []}]},
-            # duplicated repo
-            {
-                "repo_roles": [
-                    {"repo_id": "REPO", "roles": ["log_reader"]},
-                    {"repo_id": "REPO", "roles": ["log_writer"]},
-                ]
-            },
-            # log_reader + log_reader_partial on the same repo
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_reader", "log_reader_partial"],
-                        "readable_entities": ["customer:1"],
-                    }
-                ]
-            },
-            # log_reader_partial without readable_entities
-            {"repo_roles": [{"repo_id": "REPO", "roles": ["log_reader_partial"]}]},
-            # log_reader_partial with null readable_entities
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_reader_partial"],
-                        "readable_entities": None,
-                    }
-                ]
-            },
-            # log_reader_partial with empty readable_entities
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_reader_partial"],
-                        "readable_entities": [],
-                    }
-                ]
-            },
-            # duplicated readable entity
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_reader_partial"],
-                        "readable_entities": ["customer:1", "customer:1"],
-                    }
-                ]
-            },
-            # readable_entities without log_reader_partial
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_reader"],
-                        "readable_entities": ["customer:1"],
-                    }
-                ]
-            },
-            # readable_entities without log_reader_partial (empty list)
-            {
-                "repo_roles": [
-                    {
-                        "repo_id": "REPO",
-                        "roles": ["log_writer"],
-                        "readable_entities": [],
-                    }
-                ]
-            },
+            {"repo_roles": [{"repo_id": UNKNOWN_UUID, "roles": ["config_viewer"]}]},
         ],
     )
-    async def test_create_and_update_invalid_roles(
-        self, repo: PreparedRepo, roles: dict
-    ):
-        roles = deepcopy(roles)
-        for repo_roles in roles.get("repo_roles", []):
-            repo_roles["repo_id"] = repo.id
-
+    async def test_create_and_update_invalid_roles(self, roles: dict):
         grantor = await self.inject_admin_grantor()
         async with grantor.client() as client:
             await client.assert_post_bad_request(
@@ -520,16 +370,6 @@ class BaseRoleTests:
                     },
                 ],
             },
-        )
-
-    async def test_update_roles_normalization_admin(self, repo: PreparedRepo):
-        await self._assert_update_roles(
-            {
-                "global_roles": ["config_viewer"],
-                "repo_roles": [{"repo_id": repo.id, "roles": ["log_writer"]}],
-            },
-            {"global_roles": ["admin", "config_viewer"]},
-            {"global_roles": ["admin"], "repo_roles": []},
         )
 
     async def test_update_roles_unknown_repo(self):

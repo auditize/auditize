@@ -1,7 +1,7 @@
 from enum import StrEnum
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class GlobalRole(StrEnum):
@@ -60,38 +60,45 @@ def _ReadableEntitiesField(**kwargs):  # noqa
     )
 
 
-def _ensure_no_duplicates(values: list, name: str):
-    if len(values) != len(set(values)):
-        raise ValueError(f"Duplicate values in {name}")
+_ROLES_NORMALIZATION_DESCRIPTION = """
+The roles are normalized before being saved, the most encompassing role always
+removing the roles it includes:
+- the global `admin` role removes all other roles (global and repo roles)
+- the global `log_reader` role removes the `log_reader` and `log_reader_partial` repo roles
+- the global `log_writer` role removes the `log_writer` repo roles
+- the `log_reader` repo role removes the `log_reader_partial` role on the same repository
+
+Besides:
+- duplicated roles and readable entities are removed
+- when a repository appears several times in `repo_roles`, the last entry wins
+- the `log_reader_partial` role without readable entities is removed
+- `readable_entities` is ignored without the `log_reader_partial` role
+- repositories ending up without roles are removed
+"""
+
+_ROLES_UPDATE_DESCRIPTION = """
+On update, `global_roles` and `repo_roles` fully replace the current ones (no merge),
+an omitted or null field is left unchanged; the normalization applies to the resulting roles.
+"""
+
+
+def build_roles_input_description(description: str, *, update: bool = False) -> str:
+    """
+    Build the description of a roles input field (`description` being the
+    description of the field itself), documenting how the roles are normalized.
+    """
+    return (
+        description
+        + ".\n"
+        + _ROLES_NORMALIZATION_DESCRIPTION
+        + (_ROLES_UPDATE_DESCRIPTION if update else "")
+    )
 
 
 class RepoRolesInput(BaseModel):
     repo_id: UUID
-    roles: list[RepoRole] = _RepoRolesRolesField(min_length=1)
+    roles: list[RepoRole] = _RepoRolesRolesField()
     readable_entities: list[str] | None = _ReadableEntitiesField(default=None)
-
-    @model_validator(mode="after")
-    def validate_roles(self):
-        _ensure_no_duplicates(self.roles, "roles")
-        if (
-            RepoRole.LOG_READER in self.roles
-            and RepoRole.LOG_READER_PARTIAL in self.roles
-        ):
-            raise ValueError(
-                "Roles 'log_reader' and 'log_reader_partial' cannot be combined"
-            )
-        if RepoRole.LOG_READER_PARTIAL in self.roles:
-            if not self.readable_entities:
-                raise ValueError(
-                    "readable_entities is required and must not be empty "
-                    "with the 'log_reader_partial' role"
-                )
-            _ensure_no_duplicates(self.readable_entities, "readable_entities")
-        elif self.readable_entities is not None:
-            raise ValueError(
-                "readable_entities is only allowed with the 'log_reader_partial' role"
-            )
-        return self
 
 
 class RolesInput(BaseModel):
@@ -99,17 +106,6 @@ class RolesInput(BaseModel):
     repo_roles: list[RepoRolesInput] | None = _RepoRolesField(default=None)
 
     model_config = ConfigDict(json_schema_extra={"example": _ROLES_EXAMPLE})
-
-    @model_validator(mode="after")
-    def validate_roles(self):
-        if self.global_roles is not None:
-            _ensure_no_duplicates(self.global_roles, "global_roles")
-        if self.repo_roles is not None:
-            _ensure_no_duplicates(
-                [repo_roles.repo_id for repo_roles in self.repo_roles],
-                "repo_roles repo_id",
-            )
-        return self
 
 
 # NB: roles, readable entities and repo roles are sets, they are sorted in

@@ -21,7 +21,11 @@ from auditize.permissions.service import (
     build_permissions_output,
     compute_applicable_permissions,
 )
-from auditize.roles.models import RolesInput, RolesOutput
+from auditize.roles.models import (
+    RolesInput,
+    RolesOutput,
+    build_roles_input_description,
+)
 from auditize.roles.service import build_roles_output
 from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
@@ -86,11 +90,8 @@ def _UserPermissionsField(**kwargs):  # noqa
     )
 
 
-def _UserRolesField(**kwargs):  # noqa
-    return Field(
-        description="The user roles",
-        **kwargs,
-    )
+def _UserRolesField(description="The user roles", **kwargs):  # noqa
+    return Field(description=description, **kwargs)
 
 
 def _UserAuthenticatedAtField(**kwargs):  # noqa
@@ -108,7 +109,10 @@ class UserCreate(BaseModel):
     permissions: PermissionsInput = _UserPermissionsField(
         default_factory=PermissionsInput
     )
-    roles: RolesInput = _UserRolesField(default_factory=RolesInput)
+    roles: RolesInput = _UserRolesField(
+        description=build_roles_input_description("The user roles"),
+        default_factory=RolesInput,
+    )
 
 
 class _UserUpdate(BaseModel):
@@ -120,7 +124,10 @@ class _UserUpdate(BaseModel):
     email: str = _UserEmailField(default=None)
     lang: Lang = _UserLangField(default=None)
     permissions: PermissionsInput = _UserPermissionsField(default=None)
-    roles: RolesInput = _UserRolesField(default=None)
+    roles: RolesInput = _UserRolesField(
+        description=build_roles_input_description("The user roles", update=True),
+        default=None,
+    )
 
 
 class UserUpdate(_UserUpdate):

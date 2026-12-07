@@ -21,18 +21,6 @@ if TYPE_CHECKING:  # pragma: no cover
     from auditize.auth.authorizer import Authenticated
 
 
-def _build_repo_roles(
-    repo_id: UUID, roles: list[RepoRole], readable_entities: list[str] | None
-) -> RepoRolesInput:
-    return RepoRolesInput(
-        repo_id=repo_id,
-        roles=roles,
-        readable_entities=(
-            readable_entities if RepoRole.LOG_READER_PARTIAL in roles else None
-        ),
-    )
-
-
 def _build_roles_input_from_roles(roles: Roles) -> RolesInput:
     # Group the repo role assignments by repository
     repo_roles: dict[UUID, list[RepoRole]] = {}
@@ -57,14 +45,28 @@ def _build_roles_input_from_roles(roles: Roles) -> RolesInput:
     )
 
 
+def _normalize_repo_roles(
+    repo_roles: RepoRolesInput, excluded_roles: set[RepoRole]
+) -> RepoRolesInput | None:
+    roles = set(repo_roles.roles) - excluded_roles
+    readable_entities = set(repo_roles.readable_entities or [])
+    if RepoRole.LOG_READER in roles or not readable_entities:
+        roles.discard(RepoRole.LOG_READER_PARTIAL)
+    if not roles:
+        return None
+    return RepoRolesInput(
+        repo_id=repo_roles.repo_id,
+        roles=list(roles),
+        readable_entities=(
+            list(readable_entities) if RepoRole.LOG_READER_PARTIAL in roles else None
+        ),
+    )
+
+
 def normalize_roles(roles: RolesInput) -> RolesInput:
-    # What kind of normalization do we do:
-    # - global admin removes all other roles (global and repo roles)
-    # - global log_reader removes log_reader and log_reader_partial repo roles
-    # - global log_writer removes log_writer repo roles
-    # - (as a consequence, global log_reader + log_writer remove all repo roles)
-    # - repo roles ending up empty are removed
-    global_roles = list(roles.global_roles or [])
+    # The normalization rules are documented in the OpenAPI description of the
+    # roles input fields (see _ROLES_NORMALIZATION_DESCRIPTION in roles/models.py)
+    global_roles = set(roles.global_roles or [])
     if GlobalRole.ADMIN in global_roles:
         return RolesInput(global_roles=[GlobalRole.ADMIN], repo_roles=[])
 
@@ -74,21 +76,16 @@ def normalize_roles(roles: RolesInput) -> RolesInput:
     if GlobalRole.LOG_WRITER in global_roles:
         excluded_repo_roles.add(RepoRole.LOG_WRITER)
 
-    repo_roles = []
-    for repo_roles_input in roles.repo_roles or []:
-        kept_roles = [
-            role for role in repo_roles_input.roles if role not in excluded_repo_roles
-        ]
-        if kept_roles:
-            repo_roles.append(
-                _build_repo_roles(
-                    repo_roles_input.repo_id,
-                    kept_roles,
-                    repo_roles_input.readable_entities,
-                )
-            )
+    repo_roles_as_dict = {
+        repo_roles.repo_id: repo_roles for repo_roles in roles.repo_roles or []
+    }
+    repo_roles = [
+        normalized
+        for repo_roles_input in repo_roles_as_dict.values()
+        if (normalized := _normalize_repo_roles(repo_roles_input, excluded_repo_roles))
+    ]
 
-    return RolesInput(global_roles=global_roles, repo_roles=repo_roles)
+    return RolesInput(global_roles=list(global_roles), repo_roles=repo_roles)
 
 
 def _update_repo_readable_entities(assignment: RepoRoleAssignment, refs: list[str]):
