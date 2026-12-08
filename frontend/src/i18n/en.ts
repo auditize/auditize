@@ -134,7 +134,7 @@ export default {
       column: {
         name: "Name",
         email: "Email",
-        permissions: "Permissions",
+        roles: "Roles",
         authenticatedAt: "Last login",
       },
     },
@@ -154,7 +154,7 @@ export default {
       title: "API Keys",
       column: {
         name: "Name",
-        permissions: "Permissions",
+        roles: "Roles",
       },
       emptyStateMessage:
         "No API keys have been created yet.\nAn API key is required to authenticate requests to the API when sending logs to Auditize for instance.",
@@ -348,14 +348,6 @@ export default {
     logs: "Logs",
     allRepos: "All repositories",
     entities: "Entities",
-    summary: {
-      read: "read",
-      write: "write",
-      readwrite: "rw",
-      partial: "partial",
-      superadmin: "Superadmin",
-      none: "none",
-    },
   },
   role: {
     section: {
@@ -389,6 +381,10 @@ export default {
           "Already granted by <b>{{role}}</b>, which includes all of this role's permissions.",
         all: "Already granted on every repository, in the <b>All repositories</b> tab.",
       },
+    },
+    summary: {
+      selectedRepos: "{{role}} (selected repositories)",
+      none: "No role",
     },
     admin: {
       repoAlert:

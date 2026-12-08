@@ -135,7 +135,7 @@ export default {
       column: {
         name: "Nom",
         email: "Email",
-        permissions: "Permissions",
+        roles: "Rôles",
         authenticatedAt: "Dernière connexion",
       },
     },
@@ -156,7 +156,7 @@ export default {
       title: "Clés d'API",
       column: {
         name: "Nom",
-        permissions: "Permissions",
+        roles: "Rôles",
       },
       emptyStateMessage:
         "Aucune clé d'API n'a encore été créée.\nLes clés d'API permettent d'authentifier les requêtes à l'API lors de l'envoi de journaux à Auditize par exemple.",
@@ -352,14 +352,6 @@ export default {
     logs: "Journaux",
     allRepos: "Tous les dépôts",
     entities: "Entités",
-    summary: {
-      read: "lecture",
-      write: "écriture",
-      readwrite: "lecture/écriture",
-      partial: "partiel",
-      superadmin: "Super administrateur",
-      none: "aucune",
-    },
   },
   role: {
     section: {
@@ -394,6 +386,10 @@ export default {
           "Déjà accordé par <b>{{role}}</b>, qui inclut toutes les permissions de ce rôle.",
         all: "Déjà accordé sur tous les dépôts, dans l'onglet <b>Tous les dépôts</b>.",
       },
+    },
+    summary: {
+      selectedRepos: "{{role}} (dépôts sélectionnés)",
+      none: "Aucun rôle",
     },
     admin: {
       repoAlert:

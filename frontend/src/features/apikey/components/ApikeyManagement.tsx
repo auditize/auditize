@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
 import { useAuthenticatedUser } from "@/features/auth";
-import { PermissionSummary } from "@/features/permissions";
+import { RoleSummary } from "@/features/roles";
 import { iconBesideText } from "@/utils/ui";
 
 import { Apikey, getApikeys } from "../api";
@@ -39,10 +39,8 @@ export function ApikeysManagement() {
       columnDefinitions={[
         [t("apikey.list.column.name"), (apikey: Apikey) => apikey.name],
         [
-          t("apikey.list.column.permissions"),
-          (apikey: Apikey) => (
-            <PermissionSummary permissions={apikey.permissions} />
-          ),
+          t("apikey.list.column.roles"),
+          (apikey: Apikey) => <RoleSummary roles={apikey.roles} />,
         ],
         [
           t("common.createdAt"),
