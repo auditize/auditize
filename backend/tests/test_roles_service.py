@@ -1,7 +1,16 @@
 from uuid import UUID
 
+import pytest
+
+from auditize.exceptions import PermissionDenied
 from auditize.roles.models import RolesInput
-from auditize.roles.service import build_roles, build_roles_output, update_roles
+from auditize.roles.service import (
+    authorize_no_higher_roles,
+    authorize_roles_grant,
+    build_roles,
+    build_roles_output,
+    update_roles,
+)
 from auditize.roles.sql_models import Roles
 
 REPO_1 = UUID("8276de01-c6f2-4174-bbbf-cadb8e9832e6")
@@ -329,4 +338,236 @@ def test_update_roles_normalization_admin():
         },
         {"global_roles": ["admin", "config_viewer"]},
         {"global_roles": ["admin"], "repo_roles": []},
+    )
+
+
+def _repo_roles(repo_id: UUID, *roles: str, readable_entities=None) -> dict:
+    return {
+        "repo_roles": [
+            _repo_roles_entry(repo_id, *roles, readable_entities=readable_entities)
+        ]
+    }
+
+
+def _repo_roles_entry(repo_id: UUID, *roles: str, readable_entities=None) -> dict:
+    return {
+        "repo_id": repo_id,
+        "roles": list(roles),
+        "readable_entities": readable_entities,
+    }
+
+
+_LOG_READER_PARTIAL_ENTITIES = ["customer:1"]
+
+_REPO_1_LOG_READER_PARTIAL_ROLE = _repo_roles(
+    REPO_1, "log_reader_partial", readable_entities=_LOG_READER_PARTIAL_ENTITIES
+)
+
+# (grantor roles, granted roles)
+_ALLOWED_GRANT_CASES = [
+    # admin can grant anything
+    ({"global_roles": ["admin"]}, {"global_roles": ["admin"]}),
+    ({"global_roles": ["admin"]}, {"global_roles": ["user_manager"]}),
+    ({"global_roles": ["admin"]}, _repo_roles(REPO_1, "log_reader", "log_writer")),
+    # global roles can be granted when held globally
+    ({"global_roles": ["user_manager"]}, {"global_roles": ["user_manager"]}),
+    ({"global_roles": ["log_reader"]}, {"global_roles": ["log_reader"]}),
+    # repo log_reader
+    ({"global_roles": ["log_reader"]}, _repo_roles(REPO_1, "log_reader")),
+    (_repo_roles(REPO_1, "log_reader"), _repo_roles(REPO_1, "log_reader")),
+    # repo log_reader_partial
+    ({"global_roles": ["log_reader"]}, _REPO_1_LOG_READER_PARTIAL_ROLE),
+    (_repo_roles(REPO_1, "log_reader"), _REPO_1_LOG_READER_PARTIAL_ROLE),
+    # repo log_writer
+    ({"global_roles": ["log_writer"]}, _repo_roles(REPO_1, "log_writer")),
+    (_repo_roles(REPO_1, "log_writer"), _repo_roles(REPO_1, "log_writer")),
+]
+
+# (grantor roles, granted roles)
+_FORBIDDEN_GRANT_CASES = [
+    # global roles can only be granted when held globally
+    ({"global_roles": ["user_manager"]}, {"global_roles": ["config_viewer"]}),
+    ({"global_roles": ["user_manager"]}, {"global_roles": ["admin"]}),
+    ({"global_roles": ["log_writer"]}, {"global_roles": ["log_reader"]}),
+    (_repo_roles(REPO_1, "log_reader"), {"global_roles": ["log_reader"]}),
+    (_repo_roles(REPO_1, "log_writer"), {"global_roles": ["log_writer"]}),
+    # repo log_reader
+    (_repo_roles(REPO_2, "log_reader"), _repo_roles(REPO_1, "log_reader")),
+    (_REPO_1_LOG_READER_PARTIAL_ROLE, _repo_roles(REPO_1, "log_reader")),
+    ({"global_roles": ["log_writer"]}, _repo_roles(REPO_1, "log_reader")),
+    (_repo_roles(REPO_1, "log_writer"), _repo_roles(REPO_1, "log_reader")),
+    # repo log_reader_partial
+    (_repo_roles(REPO_2, "log_reader"), _REPO_1_LOG_READER_PARTIAL_ROLE),
+    (_REPO_1_LOG_READER_PARTIAL_ROLE, _REPO_1_LOG_READER_PARTIAL_ROLE),
+    (_repo_roles(REPO_1, "log_writer"), _REPO_1_LOG_READER_PARTIAL_ROLE),
+    # repo log_writer
+    (_repo_roles(REPO_2, "log_writer"), _repo_roles(REPO_1, "log_writer")),
+    ({"global_roles": ["log_reader"]}, _repo_roles(REPO_1, "log_writer")),
+    (_repo_roles(REPO_1, "log_reader"), _repo_roles(REPO_1, "log_writer")),
+    # no roles
+    ({}, {"global_roles": ["config_viewer"]}),
+    ({}, _repo_roles(REPO_1, "log_reader")),
+]
+
+
+@pytest.mark.parametrize("grantor, granted", _ALLOWED_GRANT_CASES)
+def test_authorize_roles_grant(grantor: dict, granted: dict):
+    grantor_roles = _build_roles_from_dict(grantor)
+    granted_input = RolesInput.model_validate(granted)
+    authorize_roles_grant(grantor_roles, None, granted_input)
+    authorize_roles_grant(grantor_roles, _build_roles_from_dict({}), granted_input)
+
+
+@pytest.mark.parametrize("grantor, granted", _FORBIDDEN_GRANT_CASES)
+def test_authorize_roles_grant_forbidden(grantor: dict, granted: dict):
+    grantor_roles = _build_roles_from_dict(grantor)
+    granted_input = RolesInput.model_validate(granted)
+    with pytest.raises(PermissionDenied):
+        authorize_roles_grant(grantor_roles, None, granted_input)
+    with pytest.raises(PermissionDenied):
+        authorize_roles_grant(grantor_roles, _build_roles_from_dict({}), granted_input)
+
+
+# NB: revoking a role is subject to the same rules as granting it
+
+
+@pytest.mark.parametrize("grantor, revoked", _ALLOWED_GRANT_CASES)
+def test_authorize_roles_revoke(grantor: dict, revoked: dict):
+    authorize_roles_grant(
+        _build_roles_from_dict(grantor),
+        _build_roles_from_dict(revoked),
+        RolesInput(global_roles=[], repo_roles=[]),
+    )
+
+
+@pytest.mark.parametrize("grantor, revoked", _FORBIDDEN_GRANT_CASES)
+def test_authorize_roles_revoke_forbidden(grantor: dict, revoked: dict):
+    with pytest.raises(PermissionDenied):
+        authorize_roles_grant(
+            _build_roles_from_dict(grantor),
+            _build_roles_from_dict(revoked),
+            RolesInput(global_roles=[], repo_roles=[]),
+        )
+
+
+@pytest.mark.parametrize("grantor, target", _ALLOWED_GRANT_CASES)
+def test_authorize_no_higher_roles(grantor: dict, target: dict):
+    authorize_no_higher_roles(
+        _build_roles_from_dict(grantor), _build_roles_from_dict(target)
+    )
+
+
+@pytest.mark.parametrize("grantor, target", _FORBIDDEN_GRANT_CASES)
+def test_authorize_no_higher_roles_forbidden(grantor: dict, target: dict):
+    with pytest.raises(PermissionDenied):
+        authorize_no_higher_roles(
+            _build_roles_from_dict(grantor), _build_roles_from_dict(target)
+        )
+
+
+@pytest.mark.parametrize(
+    "input",
+    [
+        None,
+        {},
+        {"global_roles": None},
+        {"global_roles": None, "repo_roles": None},
+    ],
+)
+def test_authorize_roles_grant_no_roles(input: dict | None):
+    # Not touching the roles is always allowed
+    authorize_roles_grant(
+        _build_roles_from_dict({}),
+        _build_roles_from_dict({"global_roles": ["admin"]}),
+        RolesInput.model_validate(input) if input is not None else None,
+    )
+
+
+def test_authorize_roles_grant_keep_non_grantable_roles():
+    # The non-grantable roles of the assignee can be kept as is
+    grantor_roles = _build_roles_from_dict(
+        {"global_roles": ["user_manager"], **_repo_roles(REPO_1, "log_reader")}
+    )
+    current = _build_roles_from_dict(
+        {
+            "global_roles": ["config_viewer"],
+            "repo_roles": [
+                _repo_roles_entry(REPO_2, "log_writer"),
+                _repo_roles_entry(
+                    REPO_3,
+                    "log_reader_partial",
+                    readable_entities=_LOG_READER_PARTIAL_ENTITIES,
+                ),
+            ],
+        }
+    )
+    authorize_roles_grant(
+        grantor_roles,
+        current,
+        RolesInput.model_validate(
+            {
+                "global_roles": ["config_viewer", "user_manager"],
+                "repo_roles": [
+                    _repo_roles_entry(REPO_1, "log_reader"),
+                    _repo_roles_entry(REPO_2, "log_writer"),
+                    _repo_roles_entry(
+                        REPO_3,
+                        "log_reader_partial",
+                        readable_entities=_LOG_READER_PARTIAL_ENTITIES,
+                    ),
+                ],
+            }
+        ),
+    )
+    # A partial update keeps the omitted roles as is
+    authorize_roles_grant(
+        grantor_roles,
+        current,
+        RolesInput.model_validate({"global_roles": ["config_viewer", "user_manager"]}),
+    )
+
+
+def test_authorize_roles_grant_update_readable_entities():
+    current = _build_roles_from_dict(
+        _repo_roles(REPO_1, "log_reader_partial", readable_entities=["customer:1"])
+    )
+    update = RolesInput.model_validate(
+        _repo_roles(
+            REPO_1,
+            "log_reader_partial",
+            readable_entities=["customer:1", "customer:2"],
+        )
+    )
+
+    # Changing the readable entities requires the log_reader role
+    with pytest.raises(PermissionDenied):
+        authorize_roles_grant(
+            _build_roles_from_dict(
+                _repo_roles(
+                    REPO_1, "log_reader_partial", readable_entities=["customer:1"]
+                )
+            ),
+            current,
+            update,
+        )
+    authorize_roles_grant(
+        _build_roles_from_dict(_repo_roles(REPO_1, "log_reader")), current, update
+    )
+
+
+def test_authorize_roles_grant_normalized_roles():
+    # The authorization applies to the normalized roles: granting the global
+    # log_reader role removes the repo log reading roles, which is allowed
+    # since the global log_reader role covers them
+    authorize_roles_grant(
+        _build_roles_from_dict({"global_roles": ["log_reader"]}),
+        _build_roles_from_dict(_repo_roles(REPO_1, "log_reader")),
+        RolesInput.model_validate({"global_roles": ["log_reader"]}),
+    )
+    # ... and the repo log_writer role, left untouched by the normalization,
+    # does not need to be grantable
+    authorize_roles_grant(
+        _build_roles_from_dict({"global_roles": ["log_reader"]}),
+        _build_roles_from_dict(_repo_roles(REPO_1, "log_reader", "log_writer")),
+        RolesInput.model_validate({"global_roles": ["log_reader"]}),
     )

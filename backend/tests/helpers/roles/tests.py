@@ -17,7 +17,10 @@ GRANTOR_PERMISSIONS = {
         "apikeys": {"read": True, "write": True},
     }
 }
-ADMIN_ROLES = {"global_roles": ["admin"]}
+
+
+def _global_roles(*roles: str) -> dict:
+    return {"global_roles": list(roles)}
 
 
 class BaseRoleTests:
@@ -53,7 +56,7 @@ class BaseRoleTests:
         raise NotImplementedError()
 
     async def inject_admin_grantor(self) -> PreparedUser | PreparedApikey:
-        return await self.inject_grantor(GRANTOR_PERMISSIONS, ADMIN_ROLES)
+        return await self.inject_grantor(GRANTOR_PERMISSIONS, _global_roles("admin"))
 
     async def _create_assignee_with_roles(
         self, client: HttpTestHelper, roles: dict
@@ -392,36 +395,6 @@ class BaseRoleTests:
                 },
             )
 
-    async def test_create_and_update_roles_as_superadmin(self):
-        # NB: a superadmin (by permissions) can grant roles without holding
-        # the admin role
-        grantor = await self.inject_grantor({"is_superadmin": True})
-        roles = {"global_roles": ["config_viewer"], "repo_roles": []}
-        async with grantor.client() as client:
-            assignee = await self._create_assignee_with_roles(client, roles)
-            await client.assert_patch_ok(
-                f"{self.base_path}/{assignee.id}",
-                json={"roles": {"global_roles": ["user_manager"]}},
-                expected_json=assignee.expected_api_response(
-                    {"roles": {"global_roles": ["user_manager"], "repo_roles": []}}
-                ),
-            )
-
-    async def test_create_and_update_roles_forbidden(self):
-        roles = {"global_roles": ["config_viewer"]}
-
-        grantor = await self.inject_grantor(GRANTOR_PERMISSIONS)
-        async with grantor.client() as client:
-            await client.assert_post_forbidden(
-                self.base_path,
-                json=self.prepare_assignee_data({"roles": roles}),
-            )
-            assignee = await self.create_assignee(client)
-            await client.assert_patch_forbidden(
-                f"{self.base_path}/{assignee.id}",
-                json={"roles": roles},
-            )
-
     @pytest.mark.parametrize(
         "roles",
         [{}, {"global_roles": None}, {"global_roles": None, "repo_roles": None}],
@@ -439,8 +412,164 @@ class BaseRoleTests:
                 json={"roles": roles},
             )
 
+    # NB: the grant rules are tested in test_roles_service.py, the tests below
+    # make sure that they are applied by the endpoints
+
+    async def _inject_grantor_with_repo_log_reader(
+        self, repo: PreparedRepo
+    ) -> PreparedUser | PreparedApikey:
+        return await self.inject_grantor(
+            GRANTOR_PERMISSIONS,
+            {
+                "global_roles": ["user_manager"],
+                "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}],
+            },
+        )
+
+    async def test_create_grant_roles(self, repo: PreparedRepo):
+        grantor = await self._inject_grantor_with_repo_log_reader(repo)
+        roles = {
+            "global_roles": ["user_manager"],
+            "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}],
+        }
+        async with grantor.client() as client:
+            resp = await client.assert_post_created(
+                self.base_path, json=self.prepare_assignee_data({"roles": roles})
+            )
+        assert resp.json()["roles"] == {
+            "global_roles": ["user_manager"],
+            "repo_roles": [
+                {"repo_id": repo.id, "roles": ["log_reader"], "readable_entities": None}
+            ],
+        }
+
+    async def test_create_grant_roles_forbidden(self, repo: PreparedRepo):
+        grantor = await self._inject_grantor_with_repo_log_reader(repo)
+        roles = {"repo_roles": [{"repo_id": repo.id, "roles": ["log_writer"]}]}
+        async with grantor.client() as client:
+            await client.assert_post_forbidden(
+                self.base_path, json=self.prepare_assignee_data({"roles": roles})
+            )
+
+    async def test_update_grant_roles(self, repo: PreparedRepo):
+        grantor = await self._inject_grantor_with_repo_log_reader(repo)
+        assignee = await self.inject_assignee()
+        roles = {
+            "global_roles": ["user_manager"],
+            "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}],
+        }
+        async with grantor.client() as client:
+            await client.assert_patch_ok(
+                f"{self.base_path}/{assignee.id}",
+                json={"roles": roles},
+                expected_json=assignee.expected_api_response(
+                    {
+                        "roles": {
+                            "global_roles": ["user_manager"],
+                            "repo_roles": [
+                                {
+                                    "repo_id": repo.id,
+                                    "roles": ["log_reader"],
+                                    "readable_entities": None,
+                                }
+                            ],
+                        }
+                    }
+                ),
+            )
+
+    async def test_update_grant_roles_forbidden(self, repo: PreparedRepo):
+        grantor = await self._inject_grantor_with_repo_log_reader(repo)
+        assignee = await self.inject_assignee()
+        async with grantor.client() as client:
+            await client.assert_patch_forbidden(
+                f"{self.base_path}/{assignee.id}",
+                json={
+                    "roles": {
+                        "repo_roles": [{"repo_id": repo.id, "roles": ["log_writer"]}]
+                    }
+                },
+            )
+
+    async def test_update_revoke_roles(self):
+        grantor = await self.inject_grantor(
+            GRANTOR_PERMISSIONS, _global_roles("user_manager")
+        )
+        assignee = await self.inject_assignee(roles=_global_roles("user_manager"))
+        async with grantor.client() as client:
+            await client.assert_patch_ok(
+                f"{self.base_path}/{assignee.id}",
+                json={"roles": {"global_roles": []}},
+                expected_json=assignee.expected_api_response(
+                    {"roles": {"global_roles": [], "repo_roles": []}}
+                ),
+            )
+
+    async def test_update_revoke_roles_forbidden(self):
+        # The current roles of the assignee are taken into account: revoking
+        # a role requires to be able to grant it
+        grantor = await self.inject_grantor(
+            GRANTOR_PERMISSIONS, _global_roles("user_manager")
+        )
+        assignee = await self.inject_assignee(roles=_global_roles("admin"))
+        async with grantor.client() as client:
+            await client.assert_patch_forbidden(
+                f"{self.base_path}/{assignee.id}",
+                json={"roles": {"global_roles": []}},
+            )
+
+    async def test_update_roles_keeping_non_grantable_roles(
+        self, repo_builder: RepoBuilder
+    ):
+        repo_1 = await repo_builder({})
+        repo_2 = await repo_builder({})
+        grantor = await self.inject_grantor(
+            GRANTOR_PERMISSIONS,
+            {
+                "global_roles": ["user_manager"],
+                "repo_roles": [{"repo_id": repo_1.id, "roles": ["log_reader"]}],
+            },
+        )
+        assignee = await self.inject_assignee(
+            roles={
+                "global_roles": ["config_viewer"],
+                "repo_roles": [{"repo_id": repo_2.id, "roles": ["log_writer"]}],
+            }
+        )
+        # The roles of the assignee that the grantor cannot grant are kept as is
+        update = {
+            "global_roles": ["config_viewer", "user_manager"],
+            "repo_roles": [
+                {"repo_id": repo_1.id, "roles": ["log_reader"]},
+                {"repo_id": repo_2.id, "roles": ["log_writer"]},
+            ],
+        }
+        async with grantor.client() as client:
+            resp = await client.assert_patch_ok(
+                f"{self.base_path}/{assignee.id}", json={"roles": update}
+            )
+        assert resp.json()["roles"] == build_expected_roles(
+            {
+                "global_roles": ["config_viewer", "user_manager"],
+                "repo_roles": [
+                    {
+                        "repo_id": repo_1.id,
+                        "roles": ["log_reader"],
+                        "readable_entities": None,
+                    },
+                    {
+                        "repo_id": repo_2.id,
+                        "roles": ["log_writer"],
+                        "readable_entities": None,
+                    },
+                ],
+            }
+        )
+
     async def test_update_own_roles_forbidden(self):
-        principal = await self.inject_assignee(GRANTOR_PERMISSIONS, ADMIN_ROLES)
+        principal = await self.inject_assignee(
+            GRANTOR_PERMISSIONS, _global_roles("admin")
+        )
         async with principal.client() as client:
             await client.assert_patch_forbidden(
                 f"{self.base_path}/{principal.id}",

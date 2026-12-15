@@ -23,6 +23,7 @@ from auditize.permissions.assertions import (
 )
 from auditize.permissions.service import authorize_grant, build_permissions
 from auditize.permissions.sql_models import Permissions
+from auditize.roles.sql_models import Roles
 from auditize.user.service import get_user_by_email
 from auditize.user.sql_models import User
 
@@ -65,6 +66,19 @@ class Authenticated:
             return self.apikey.permissions
         if self.access_token:
             return self.access_token.permissions
+        raise Exception(
+            "Authenticated is neither a user, an API key nor an access token"
+        )  # pragma: no cover
+
+    @property
+    def roles(self) -> Roles:
+        if self.user:
+            return self.user.roles
+        if self.apikey:
+            return self.apikey.roles
+        if self.access_token:
+            # NB: access tokens do not carry roles (yet)
+            return Roles(global_roles=[], repo_roles=[])
         raise Exception(
             "Authenticated is neither a user, an API key nor an access token"
         )  # pragma: no cover

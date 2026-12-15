@@ -1,4 +1,4 @@
-from typing import TYPE_CHECKING
+from typing import NamedTuple
 from uuid import UUID
 
 from auditize.exceptions import PermissionDenied
@@ -16,9 +16,6 @@ from auditize.roles.sql_models import (
     RepoRoleAssignmentReadableEntity,
     Roles,
 )
-
-if TYPE_CHECKING:  # pragma: no cover
-    from auditize.auth.authorizer import Authenticated
 
 
 def _build_roles_input_from_roles(roles: Roles) -> RolesInput:
@@ -136,27 +133,28 @@ def _update_roles(current: Roles, target: RolesInput):
             _update_repo_readable_entities(assignment, repo_roles.readable_entities)
 
 
-def update_roles(current: Roles, update: RolesInput):
+def _build_target_roles(current: Roles, update: RolesInput) -> RolesInput:
     # Each field fully replaces the current one (no merge), a None field
     # is left unchanged; the normalization applies to the resulting roles
     current_input = _build_roles_input_from_roles(current)
-    _update_roles(
-        current,
-        normalize_roles(
-            RolesInput(
-                global_roles=(
-                    update.global_roles
-                    if update.global_roles is not None
-                    else current_input.global_roles
-                ),
-                repo_roles=(
-                    update.repo_roles
-                    if update.repo_roles is not None
-                    else current_input.repo_roles
-                ),
-            )
-        ),
+    return normalize_roles(
+        RolesInput(
+            global_roles=(
+                update.global_roles
+                if update.global_roles is not None
+                else current_input.global_roles
+            ),
+            repo_roles=(
+                update.repo_roles
+                if update.repo_roles is not None
+                else current_input.repo_roles
+            ),
+        )
     )
+
+
+def update_roles(current: Roles, update: RolesInput):
+    _update_roles(current, _build_target_roles(current, update))
 
 
 def build_roles(input: RolesInput) -> Roles:
@@ -180,18 +178,100 @@ def build_roles_output(roles: Roles) -> RolesOutput:
     )
 
 
-def authorize_roles_grant(authorized: "Authenticated", input: RolesInput | None):
-    # NB: until the authorization relies on roles, only global admins and
-    # superadmins (by permissions) can grant roles
-    if input is None or (input.global_roles is None and input.repo_roles is None):
+class _GlobalRoleGrant(NamedTuple):
+    role: GlobalRole
+
+
+class _RepoRoleGrant(NamedTuple):
+    repo_id: UUID
+    role: RepoRole
+    # Only relevant to the log_reader_partial role (empty otherwise)
+    readable_entities: frozenset[str]
+
+
+def _flatten_roles(roles: RolesInput) -> set[_GlobalRoleGrant | _RepoRoleGrant]:
+    """
+    Flatten the roles into a set of role grants.
+    """
+    grants: set[_GlobalRoleGrant | _RepoRoleGrant] = {
+        _GlobalRoleGrant(role) for role in roles.global_roles or []
+    }
+    for repo_roles in roles.repo_roles or []:
+        for role in repo_roles.roles:
+            grants.add(
+                _RepoRoleGrant(
+                    repo_id=repo_roles.repo_id,
+                    role=role,
+                    readable_entities=frozenset(
+                        repo_roles.readable_entities or []
+                        if role == RepoRole.LOG_READER_PARTIAL
+                        else []
+                    ),
+                )
+            )
+    return grants
+
+
+def _has_repo_role(grantor: RolesInput, repo_id: UUID, role: RepoRole) -> bool:
+    return any(
+        repo_roles.repo_id == repo_id and role in repo_roles.roles
+        for repo_roles in grantor.repo_roles
+    )
+
+
+def _is_grantable(
+    grantor: RolesInput, grant: _GlobalRoleGrant | _RepoRoleGrant
+) -> bool:
+    if GlobalRole.ADMIN in grantor.global_roles:
+        return True
+
+    if isinstance(grant, _GlobalRoleGrant):
+        return grant.role in grantor.global_roles
+
+    if grant.role in (RepoRole.LOG_READER, RepoRole.LOG_READER_PARTIAL):
+        # NB: the log_reader_partial role does not allow to grant any log
+        # reading role
+        if GlobalRole.LOG_READER in grantor.global_roles:
+            return True
+        return _has_repo_role(grantor, grant.repo_id, RepoRole.LOG_READER)
+    else:  # RepoRole.LOG_WRITER
+        if GlobalRole.LOG_WRITER in grantor.global_roles:
+            return True
+        return _has_repo_role(grantor, grant.repo_id, RepoRole.LOG_WRITER)
+
+
+def _authorize_grants(
+    grantor_roles: Roles, grants: set[_GlobalRoleGrant | _RepoRoleGrant]
+):
+    grantor = _build_roles_input_from_roles(grantor_roles)
+    if not all(_is_grantable(grantor, grant) for grant in grants):
+        raise PermissionDenied(("error.cannot_grant_roles",))
+
+
+def authorize_roles_grant(
+    grantor_roles: Roles, current: Roles | None, update: RolesInput | None
+):
+    """
+    Raise PermissionDenied if applying update to current (the roles of the
+    assignee, None on creation) grants or revokes a role that cannot be granted
+    with grantor_roles.
+    """
+    if update is None or (update.global_roles is None and update.repo_roles is None):
         return
 
-    grantor = authorized.user or authorized.apikey
-    if not (
-        grantor
-        and (
-            grantor.has_global_role(GlobalRole.ADMIN)
-            or grantor.permissions.is_superadmin
-        )
-    ):
-        raise PermissionDenied(("error.cannot_grant_roles",))
+    if current is None:
+        current = Roles(global_roles=[], repo_roles=[])
+    current_grants = _flatten_roles(_build_roles_input_from_roles(current))
+    target_grants = _flatten_roles(_build_target_roles(current, update))
+    updated_grants = current_grants ^ target_grants
+    _authorize_grants(grantor_roles, updated_grants)
+
+
+def authorize_no_higher_roles(roles: Roles, target_roles: Roles):
+    """
+    Raise PermissionDenied if target_roles contains any role that cannot be
+    granted with roles.
+    """
+    _authorize_grants(
+        roles, _flatten_roles(_build_roles_input_from_roles(target_roles))
+    )

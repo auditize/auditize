@@ -269,6 +269,50 @@ async def test_user_update_email_with_user_holding_grantable_permission(
         )
 
 
+@pytest.mark.parametrize(
+    "grantor_roles, assignee_roles, expected",
+    [
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["config_viewer"]},
+            True,
+        ),
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["repo_manager"]},
+            False,
+        ),
+        ({"global_roles": ["admin"]}, {"global_roles": ["admin"]}, True),
+        ({"global_roles": ["repo_manager"]}, {"global_roles": ["admin"]}, False),
+    ],
+)
+async def test_user_update_email_with_user_holding_roles(
+    grantor_roles: dict, assignee_roles: dict, expected: bool
+):
+    grantor = await PreparedUser.inject_into_db(
+        user=PreparedUser.prepare_model(
+            permissions={"management": {"users": {"read": True, "write": True}}},
+            roles=grantor_roles,
+        )
+    )
+    assignee = await PreparedUser.inject_into_db(
+        user=PreparedUser.prepare_model(roles=assignee_roles)
+    )
+
+    async with grantor.client() as client:
+        client: HttpTestHelper
+        if expected:
+            await client.assert_patch_ok(
+                f"/users/{assignee.id}",
+                json={"email": "another.email@example.net"},
+            )
+        else:
+            await client.assert_patch_forbidden(
+                f"/users/{assignee.id}",
+                json={"email": "another.email@example.net"},
+            )
+
+
 async def test_user_update_email_with_user_holding_non_grantable_permission_same_email(
     user_builder: UserBuilder,
 ):

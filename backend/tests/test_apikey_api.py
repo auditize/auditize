@@ -1,3 +1,4 @@
+import pytest
 from dirty_equals import IsStr
 from httpx import Response
 
@@ -185,6 +186,42 @@ async def test_apikey_regenerate_key_on_apikey_without_higher_privileges(
             f"/apikeys/{target.id}/key",
             expected_json={"key": IsStr()},
         )
+
+
+@pytest.mark.parametrize(
+    "grantor_roles, target_roles, expected",
+    [
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["config_viewer"]},
+            True,
+        ),
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["repo_manager"]},
+            False,
+        ),
+        ({"global_roles": ["admin"]}, {"global_roles": ["admin"]}, True),
+        ({"global_roles": ["repo_manager"]}, {"global_roles": ["admin"]}, False),
+    ],
+)
+async def test_apikey_regenerate_key_on_apikey_holding_roles(
+    grantor_roles: dict, target_roles: dict, expected: bool
+):
+    grantor = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(
+            permissions={"management": {"apikeys": {"write": True}}},
+            roles=grantor_roles,
+        )
+    )
+    target = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(roles=target_roles)
+    )
+    async with grantor.client() as client:
+        if expected:
+            await client.assert_post_ok(f"/apikeys/{target.id}/key")
+        else:
+            await client.assert_post_forbidden(f"/apikeys/{target.id}/key")
 
 
 async def test_apikey_get(apikey_read_client: HttpTestHelper, apikey: PreparedApikey):
