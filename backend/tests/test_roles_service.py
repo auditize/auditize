@@ -465,6 +465,23 @@ def test_authorize_no_higher_roles_forbidden(grantor: dict, target: dict):
         )
 
 
+@pytest.mark.parametrize("grantor, target", _ALLOWED_GRANT_CASES)
+def test_authorize_no_higher_roles_with_roles_input(grantor: dict, target: dict):
+    authorize_no_higher_roles(
+        _build_roles_from_dict(grantor), RolesInput.model_validate(target)
+    )
+
+
+@pytest.mark.parametrize("grantor, target", _FORBIDDEN_GRANT_CASES)
+def test_authorize_no_higher_roles_with_roles_input_forbidden(
+    grantor: dict, target: dict
+):
+    with pytest.raises(PermissionDenied):
+        authorize_no_higher_roles(
+            _build_roles_from_dict(grantor), RolesInput.model_validate(target)
+        )
+
+
 @pytest.mark.parametrize(
     "input",
     [

@@ -267,11 +267,11 @@ def authorize_roles_grant(
     _authorize_grants(grantor_roles, updated_grants)
 
 
-def authorize_no_higher_roles(roles: Roles, target_roles: Roles):
+def authorize_no_higher_roles(roles: Roles, target_roles: Roles | RolesInput):
     """
     Raise PermissionDenied if target_roles contains any role that cannot be
     granted with roles.
     """
-    _authorize_grants(
-        roles, _flatten_roles(_build_roles_input_from_roles(target_roles))
-    )
+    if isinstance(target_roles, Roles):
+        target_roles = _build_roles_input_from_roles(target_roles)
+    _authorize_grants(roles, _flatten_roles(target_roles))

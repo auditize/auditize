@@ -7,7 +7,9 @@ from icecream import ic
 from conftest import ApikeyBuilder, UserBuilder
 from helpers.http import HttpTestHelper, get_cookie_by_name
 from helpers.log import UNKNOWN_UUID
+from helpers.apikey import PreparedApikey
 from helpers.permissions.constants import DEFAULT_APPLICABLE_PERMISSIONS
+from helpers.repo import PreparedRepo
 from helpers.user import PreparedUser
 from helpers.utils import DATETIME_FORMAT
 
@@ -161,5 +163,64 @@ async def test_access_token_with_invalid_repo_id(apikey_builder: ApikeyBuilder):
                 "permissions": {
                     "logs": {"repos": [{"repo_id": UNKNOWN_UUID, "read": True}]}
                 }
+            },
+        )
+
+
+async def test_access_token_authorized_roles(repo: PreparedRepo):
+    apikey = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(
+            permissions={"logs": {"read": True}},
+            roles={"global_roles": ["log_reader"]},
+        )
+    )
+    async with apikey.client() as client:
+        resp = await client.assert_post_ok(
+            "/auth/access-token",
+            json={
+                "permissions": {
+                    "logs": {"repos": [{"repo_id": repo.id, "read": True}]}
+                },
+                "roles": {
+                    "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]
+                },
+            },
+            expected_json={
+                "access_token": IsStr(),
+                "expires_at": DATETIME_FORMAT,
+            },
+        )
+
+    access_token = resp.json()["access_token"]
+
+    # test that the access token actually works
+    client = HttpTestHelper.spawn()
+    await client.assert_get_ok(
+        f"/repos/{repo.id}/logs",
+        headers={"Authorization": f"Bearer {access_token}"},
+    )
+
+
+async def test_access_token_unauthorized_roles(apikey_builder: ApikeyBuilder):
+    apikey = await apikey_builder({})
+    async with apikey.client() as client:
+        await client.assert_post_forbidden(
+            "/auth/access-token",
+            json={"permissions": {}, "roles": {"global_roles": ["log_reader"]}},
+        )
+
+
+async def test_access_token_with_invalid_repo_id_in_roles():
+    apikey = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(roles={"global_roles": ["admin"]})
+    )
+    async with apikey.client() as client:
+        await client.assert_post_bad_request(
+            "/auth/access-token",
+            json={
+                "permissions": {},
+                "roles": {
+                    "repo_roles": [{"repo_id": UNKNOWN_UUID, "roles": ["log_reader"]}]
+                },
             },
         )

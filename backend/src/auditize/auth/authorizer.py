@@ -23,6 +23,7 @@ from auditize.permissions.assertions import (
 )
 from auditize.permissions.service import authorize_grant, build_permissions
 from auditize.permissions.sql_models import Permissions
+from auditize.roles.service import authorize_no_higher_roles, build_roles
 from auditize.roles.sql_models import Roles
 from auditize.user.service import get_user_by_email
 from auditize.user.sql_models import User
@@ -34,6 +35,7 @@ _BEARER_PREFIX = "Bearer "
 class AccessToken:
     apikey: Apikey
     permissions: Permissions
+    roles: Roles
 
 
 @dataclasses.dataclass
@@ -77,8 +79,7 @@ class Authenticated:
         if self.apikey:
             return self.apikey.roles
         if self.access_token:
-            # NB: access tokens do not carry roles (yet)
-            return Roles(global_roles=[], repo_roles=[])
+            return self.access_token.roles
         raise Exception(
             "Authenticated is neither a user, an API key nor an access token"
         )  # pragma: no cover
@@ -121,7 +122,7 @@ async def authenticate_access_token(
     session: AsyncSession, access_token: str
 ) -> Authenticated:
     jwt_token = access_token[len(ACCESS_TOKEN_PREFIX) :]
-    apikey_id, permissions = get_access_token_data(jwt_token)
+    apikey_id, permissions, roles = get_access_token_data(jwt_token)
     try:
         apikey = await get_apikey(session, apikey_id)
     except NotFoundError:
@@ -137,8 +138,20 @@ async def authenticate_access_token(
             "The access token has more permissions than the original API key"
         )
 
+    # Same for the roles
+    try:
+        authorize_no_higher_roles(apikey.roles, roles)
+    except PermissionDenied:
+        raise AuthenticationFailure(
+            "The access token has more roles than the original API key"
+        )
+
     return Authenticated.from_access_token(
-        AccessToken(apikey=apikey, permissions=build_permissions(permissions))
+        AccessToken(
+            apikey=apikey,
+            permissions=build_permissions(permissions),
+            roles=build_roles(roles),
+        )
     )
 
 

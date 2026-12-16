@@ -108,6 +108,10 @@ class ApikeyRegenerationResponse(BaseModel):
 
 class AccessTokenRequest(BaseModel):
     permissions: PermissionsInput = _ApikeyPermissionsField()
+    roles: RolesInput = Field(
+        description=build_roles_input_description("The access token roles"),
+        default_factory=RolesInput,
+    )
 
 
 class AccessTokenResponse(BaseModel, HasDatetimeSerialization):

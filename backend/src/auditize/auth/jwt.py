@@ -9,6 +9,8 @@ from auditize.config import get_config
 from auditize.exceptions import AuthenticationFailure
 from auditize.helpers.datetime import now
 from auditize.permissions.models import PermissionsInput
+from auditize.roles.models import RolesInput
+from auditize.roles.service import normalize_roles
 
 _SUB_PREFIX_SESSION_TOKEN = "user_email:"
 _SUB_PREFIX_ACCESS_TOKEN = "apikey_id:"
@@ -69,7 +71,7 @@ def get_user_email_from_session_token(token: str) -> str:
 
 
 def generate_access_token_payload(
-    apikey_id: UUID, permissions: PermissionsInput
+    apikey_id: UUID, permissions: PermissionsInput, roles: RolesInput
 ) -> tuple[dict, datetime]:
     return _generate_jwt_payload(
         {
@@ -78,19 +80,20 @@ def generate_access_token_payload(
             # unfortunately json.dumps does not support UUID serialization, that's why we
             # have to do this dump->load extra step to get UUID instances turned into strings
             "permissions": json.loads(permissions.model_dump_json()),
+            "roles": json.loads(normalize_roles(roles).model_dump_json()),
         },
         get_config().access_token_lifetime,
     )
 
 
 def generate_access_token(
-    apikey_id: UUID, permissions: PermissionsInput
+    apikey_id: UUID, permissions: PermissionsInput, roles: RolesInput
 ) -> tuple[str, datetime]:
-    payload, expires_at = generate_access_token_payload(apikey_id, permissions)
+    payload, expires_at = generate_access_token_payload(apikey_id, permissions, roles)
     return _sign_jwt_token(payload), expires_at
 
 
-def get_access_token_data(token: str) -> tuple[UUID, PermissionsInput]:
+def get_access_token_data(token: str) -> tuple[UUID, PermissionsInput, RolesInput]:
     payload = _get_jwt_token_payload(token)
     sub = payload["sub"]
 
@@ -99,5 +102,6 @@ def get_access_token_data(token: str) -> tuple[UUID, PermissionsInput]:
     apikey_id = sub[len(_SUB_PREFIX_ACCESS_TOKEN) :]
 
     permissions = PermissionsInput.model_validate(payload["permissions"])
+    roles = RolesInput.model_validate(payload["roles"])
 
-    return UUID(apikey_id), permissions
+    return UUID(apikey_id), permissions, roles
