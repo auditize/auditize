@@ -19,7 +19,7 @@ from auditize.log_filter.models import (
     LogFilterResponse,
     LogFilterUpdate,
 )
-from auditize.permissions.assertions import can_read_logs_from_any_repo
+from auditize.permissions2.assertions import can_read_logs_from_any_repo
 
 router = APIRouter(
     responses=error_responses(status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN),

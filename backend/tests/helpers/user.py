@@ -3,12 +3,11 @@ from datetime import datetime, timedelta, timezone
 from typing import AsyncIterator
 from uuid import UUID, uuid4
 
-from dirty_equals import IsStr
+from dirty_equals import AnyThing, IsStr
 from httpx import Response
 
 from auditize.database.dbm import open_db_session
 from auditize.i18n.lang import Lang
-from auditize.permissions.models import PermissionsInput
 from auditize.roles.models import RolesInput
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.service import (
@@ -20,7 +19,6 @@ from auditize.user.sql_models import User
 
 from .http import HttpTestHelper, get_cookie_by_name
 from .log_filter import PreparedLogFilter
-from .permissions.constants import DEFAULT_PERMISSIONS
 from .roles.constants import DEFAULT_ROLES
 from .utils import DATETIME_FORMAT
 
@@ -53,7 +51,7 @@ class PreparedUser:
         return cls(resp.json()["id"], data)
 
     @staticmethod
-    def prepare_model(*, permissions=None, roles=None, lang=None) -> UserCreate:
+    def prepare_model(*, roles=None, lang=None) -> UserCreate:
         rand = str(uuid4())
         model = UserCreate(
             first_name=f"John {rand}",
@@ -61,8 +59,6 @@ class PreparedUser:
             email=f"john.doe_{rand}@example.net",  # noqa
             lang=lang or Lang.EN,
         )
-        if permissions is not None:
-            model.permissions = PermissionsInput.model_validate(permissions)
         if roles is not None:
             model.roles = RolesInput.model_validate(roles)
         return model
@@ -128,7 +124,7 @@ class PreparedUser:
             "created_at": DATETIME_FORMAT,
             "updated_at": DATETIME_FORMAT,
             "lang": "en",
-            "permissions": DEFAULT_PERMISSIONS,
+            "permissions": AnyThing,
             "roles": DEFAULT_ROLES,
             "authenticated_at": None,
             **(extra or {}),

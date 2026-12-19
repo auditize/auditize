@@ -29,8 +29,9 @@ from auditize.permissions.service import (
     build_permissions,
     update_permissions,
 )
-from auditize.permissions.sql_models import Permissions
+from auditize.roles.models import GlobalRole
 from auditize.roles.service import build_roles, update_roles
+from auditize.roles.sql_models import GlobalRoleAssignment, Roles
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.sql_models import User
 
@@ -180,23 +181,21 @@ async def get_users(
     return results, page_info
 
 
-async def _forbid_last_superadmin_deletion(session: AsyncSession, user: User):
-    if user.permissions.is_superadmin:
-        other_superadmin = await session.execute(
+async def _forbid_last_admin_deletion(session: AsyncSession, user: User):
+    if user.has_global_role(GlobalRole.ADMIN):
+        other_admin = await session.execute(
             select(User)
-            .join(User.permissions)
-            .where(User.id != user.id, Permissions.is_superadmin == True)
+            .join(User.roles)
+            .join(Roles.global_roles)
+            .where(User.id != user.id, GlobalRoleAssignment.role == GlobalRole.ADMIN)
         )
-        other_superadmin = other_superadmin.scalar()
-        if not other_superadmin:
-            raise ConstraintViolation(
-                "Cannot delete the last user with superadmin permissions"
-            )
+        if not other_admin.scalar():
+            raise ConstraintViolation("Cannot delete the last user with the admin role")
 
 
 async def delete_user(session: AsyncSession, user_id: UUID):
     user = await get_user(session, user_id)
-    await _forbid_last_superadmin_deletion(session, user)
+    await _forbid_last_admin_deletion(session, user)
     await session.delete(user.permissions)
     await session.delete(user.roles)
     await session.delete(user)

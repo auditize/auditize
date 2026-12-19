@@ -98,4 +98,32 @@ class Permissions(BaseModel):
     ) -> list[RepoPermissions]:
         return sorted(repo_permissions, key=lambda perms: perms.repo_id)
 
+    def get_repo_permissions(self, repo_id: UUID) -> RepoPermissions | None:
+        return next(
+            (
+                repo_perms
+                for repo_perms in self.repo_permissions
+                if repo_perms.repo_id == repo_id
+            ),
+            None,
+        )
+
+    def get_repo_readable_entities(self, repo_id: UUID) -> set[str] | None:
+        """
+        Return the log entities readable on the given repository:
+        - None if all entities are readable (no restriction),
+        - an empty set if no entity is readable,
+        - the set of readable entity refs otherwise.
+        """
+        if GlobalPermission.LOG_READ in self.global_permissions:
+            return None
+        repo_perms = self.get_repo_permissions(repo_id)
+        if not repo_perms:
+            return set()
+        if RepoPermission.LOG_READ in repo_perms.permissions:
+            return None
+        if RepoPermission.LOG_READ_PARTIAL in repo_perms.permissions:
+            return set(repo_perms.readable_entities or [])
+        return set()
+
     model_config = ConfigDict(json_schema_extra={"example": _PERMISSIONS_EXAMPLE})

@@ -5,7 +5,6 @@ from auditize.permissions2.models import (
     GlobalPermission,
     Permissions,
     RepoPermission,
-    RepoPermissions,
 )
 
 __all__ = (
@@ -30,17 +29,6 @@ PermissionAssertion = Callable[[Permissions], bool]
 _REPO_LOG_READ_PERMISSIONS = (RepoPermission.LOG_READ, RepoPermission.LOG_READ_PARTIAL)
 
 
-def _get_repo_permissions(perms: Permissions, repo_id: UUID) -> RepoPermissions | None:
-    return next(
-        (
-            repo_perms
-            for repo_perms in perms.repo_permissions
-            if repo_perms.repo_id == repo_id
-        ),
-        None,
-    )
-
-
 def _has_global_permission(permission: GlobalPermission) -> PermissionAssertion:
     def func(perms: Permissions) -> bool:
         return permission in perms.global_permissions
@@ -59,7 +47,7 @@ def can_read_logs_from_repo(
         if GlobalPermission.LOG_READ in perms.global_permissions:
             return True
 
-        repo_perms = _get_repo_permissions(perms, repo_id)
+        repo_perms = perms.get_repo_permissions(repo_id)
         if not repo_perms:
             return False
 
@@ -96,7 +84,7 @@ def can_write_logs_to_repo(repo_id: UUID) -> PermissionAssertion:
         if GlobalPermission.LOG_WRITE in perms.global_permissions:
             return True
 
-        repo_perms = _get_repo_permissions(perms, repo_id)
+        repo_perms = perms.get_repo_permissions(repo_id)
         return bool(repo_perms and RepoPermission.LOG_WRITE in repo_perms.permissions)
 
     return func

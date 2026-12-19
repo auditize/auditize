@@ -18,7 +18,7 @@ from auditize.dependencies import get_db_session
 from auditize.i18n.lang import Lang
 from auditize.log.service import LogService
 from auditize.log_i18n_profile.models import LogLabels
-from auditize.permissions.assertions import (
+from auditize.permissions2.assertions import (
     can_read_logs_from_all_repos,
     can_read_logs_from_repo,
     can_read_repo,
@@ -26,11 +26,6 @@ from auditize.permissions.assertions import (
     can_write_logs_to_repo,
     can_write_repo,
     permissions_and,
-)
-from auditize.permissions.models import (
-    LogPermissionsInput,
-    PermissionsInput,
-    RepoLogPermissionsInput,
 )
 from auditize.repo import service
 from auditize.repo.models import (
@@ -47,6 +42,8 @@ from auditize.repo.models import (
     UserRepoListResponse,
     UserRepoPermissions,
 )
+from auditize.roles.models import RepoRole
+from auditize.roles.service import build_repo_roles_grant
 from auditize.user.models import UserUpdate
 from auditize.user.service import update_user
 
@@ -72,26 +69,25 @@ async def create_repo(
 ):
     repo = await service.create_repo(session, repo_create)
 
-    # Ensure that authorized will have read & write logs permissions on the repo he created
+    # Ensure that authorized will be able to read & write the logs of the repo
+    # they created
     if not authorized.comply(
         permissions_and(can_read_logs_from_all_repos(), can_write_logs_to_all_repos())
     ):
-        grant_rw_on_repo_logs = PermissionsInput(
-            logs=LogPermissionsInput(
-                repos=[RepoLogPermissionsInput(repo_id=repo.id, read=True, write=True)]
-            ),
+        grant_rw_on_repo_logs = build_repo_roles_grant(
+            authorized.roles, repo.id, [RepoRole.LOG_READER, RepoRole.LOG_WRITER]
         )
         if authorized.apikey:
             await update_apikey(
                 session,
                 authorized.apikey.id,
-                ApikeyUpdate(permissions=grant_rw_on_repo_logs),
+                ApikeyUpdate(roles=grant_rw_on_repo_logs),
             )
         if authorized.user:
             await update_user(
                 session,
                 authorized.user.id,
-                UserUpdate(permissions=grant_rw_on_repo_logs),
+                UserUpdate(roles=grant_rw_on_repo_logs),
             )
     return repo
 
@@ -260,7 +256,8 @@ async def list_user_repos(
                 and authorized.comply(can_write_logs_to_repo(repo_read.id))
             ),
             readable_entities=list(
-                authorized.permissions.get_repo_readable_entities(repo_read.id) or []
+                authorized.role_permissions.get_repo_readable_entities(repo_read.id)
+                or []
             ),
         )
 

@@ -25,13 +25,16 @@ from auditize.i18n.lang import Lang
 from auditize.log.index import create_index, delete_index
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
-from auditize.permissions.assertions import (
+from auditize.permissions.models import Permissions
+from auditize.permissions2.assertions import (
     can_read_logs_from_all_repos,
     can_write_logs_to_all_repos,
     permissions_and,
 )
-from auditize.permissions.models import Permissions, RepoLogPermissions
-from auditize.permissions.service import is_authorized
+from auditize.permissions2.models import RepoPermission, RepoPermissions
+from auditize.permissions2.service import (
+    build_permissions as build_role_permissions,
+)
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
 from auditize.user.sql_models import User
@@ -159,15 +162,22 @@ async def get_repos(
 
 
 def _filter_repo_by_log_permissions(
-    repo_log_permissions: list[RepoLogPermissions],
+    repo_permissions: list[RepoPermissions],
     has_read_perm: bool,
     has_write_perm: bool,
 ) -> Generator[UUID, None, None]:
-    for repo_perms in repo_log_permissions:
+    for repo_perms in repo_permissions:
         read_ok = (
-            repo_perms.read or repo_perms.readable_entities if has_read_perm else True
+            RepoPermission.LOG_READ in repo_perms.permissions
+            or RepoPermission.LOG_READ_PARTIAL in repo_perms.permissions
+            if has_read_perm
+            else True
         )
-        write_ok = repo_perms.write if has_write_perm else True
+        write_ok = (
+            RepoPermission.LOG_WRITE in repo_perms.permissions
+            if has_write_perm
+            else True
+        )
         if read_ok and write_ok:
             yield repo_perms.repo_id
 
@@ -175,20 +185,18 @@ def _filter_repo_by_log_permissions(
 def _get_authorized_repo_ids_for_user(
     user: User, has_read_perm: bool, has_write_perm: bool
 ) -> Sequence[UUID] | None:
+    perms = build_role_permissions(user.roles)
     no_filtering_needed = any(
         (
-            is_authorized(
-                user.permissions,
-                permissions_and(
-                    can_read_logs_from_all_repos(), can_write_logs_to_all_repos()
-                ),
-            ),
+            permissions_and(
+                can_read_logs_from_all_repos(), can_write_logs_to_all_repos()
+            )(perms),
             (
-                is_authorized(user.permissions, can_read_logs_from_all_repos())
+                can_read_logs_from_all_repos()(perms)
                 and (has_read_perm and not has_write_perm)
             ),
             (
-                is_authorized(user.permissions, can_write_logs_to_all_repos())
+                can_write_logs_to_all_repos()(perms)
                 and (has_write_perm and not has_read_perm)
             ),
         )
@@ -198,7 +206,7 @@ def _get_authorized_repo_ids_for_user(
 
     return list(
         _filter_repo_by_log_permissions(
-            user.permissions.repo_log_permissions, has_read_perm, has_write_perm
+            perms.repo_permissions, has_read_perm, has_write_perm
         )
     )
 

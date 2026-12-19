@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Awaitable, Callable
 
 import pytest
 from dirty_equals import IsInt
@@ -8,67 +7,129 @@ from icecream import ic
 from conftest import ApikeyBuilder, RepoBuilder, UserBuilder
 from helpers.apikey import PreparedApikey
 from helpers.http import HttpTestHelper
-from helpers.log import UNKNOWN_UUID
+from helpers.log import UNKNOWN_UUID, PreparedLog
 from helpers.log_i18n_profile import PreparedLogI18nProfile
 from helpers.pagination import do_test_page_pagination_common_scenarios
-from helpers.permissions.constants import DEFAULT_PERMISSIONS
 from helpers.repo import PreparedRepo
 from helpers.user import PreparedUser
 from helpers.utils import strip_dict_keys
 
 
-async def _test_repo_create(
-    client: HttpTestHelper, permissions_getter: Callable[[], Awaitable]
-):
-    data = {"name": "myrepo"}
-
-    resp = await client.assert_post_created(
-        "/repos",
-        json=data,
-        expected_json=PreparedRepo.build_expected_api_response(data),
-    )
-    repo_id = resp.json()["id"]
-
-    # check that the authenticated user has read & write permissions on the new repo
-
-    permissions = await permissions_getter()
-    assert permissions["logs"]["repos"] == [
-        {"repo_id": repo_id, "read": True, "write": True, "readable_entities": []}
-    ]
-
-
-async def _get_apikey_permissions(client: HttpTestHelper, user_id: str):
-    resp = await client.assert_get_ok(f"/apikeys/{user_id}")
-    return resp.json()["permissions"]
-
-
 async def test_repo_create_as_apikey(
     apikey_builder: ApikeyBuilder, superadmin_client: HttpTestHelper
 ):
-    apikey = await apikey_builder({"management": {"repos": {"write": True}}})
+    apikey = await apikey_builder({"global_roles": ["repo_manager"]})
 
     async with apikey.client() as client:
-        await _test_repo_create(
-            client,
-            lambda: _get_apikey_permissions(superadmin_client, apikey.id),
+        data = {"name": "myrepo"}
+        resp = await client.assert_post_created(
+            "/repos",
+            json=data,
+            expected_json=PreparedRepo.build_expected_api_response(data),
         )
+        repo_id = resp.json()["id"]
 
+        # check that the API key can read & write the logs of the new repo
+        await client.assert_get_ok(f"/repos/{repo_id}/logs")
 
-async def _get_user_permissions(client: HttpTestHelper, user_id: str):
-    resp = await client.assert_get_ok(f"/users/{user_id}")
-    return resp.json()["permissions"]
+    # check that the API key has been granted the log_reader and log_writer
+    # roles on the new repo
+    resp = await superadmin_client.assert_get_ok(f"/apikeys/{apikey.id}")
+    assert resp.json()["roles"] == {
+        "global_roles": ["repo_manager"],
+        "repo_roles": [
+            {
+                "repo_id": repo_id,
+                "roles": ["log_reader", "log_writer"],
+                "readable_entities": None,
+            }
+        ],
+    }
 
 
 async def test_repo_create_as_user(
     user_builder: UserBuilder, superadmin_client: HttpTestHelper
 ):
-    user = await user_builder({"management": {"repos": {"write": True}}})
+    user = await user_builder({"global_roles": ["repo_manager"]})
 
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_create(
-            client, lambda: _get_user_permissions(superadmin_client, user.id)
+        data = {"name": "myrepo"}
+        resp = await client.assert_post_created(
+            "/repos",
+            json=data,
+            expected_json=PreparedRepo.build_expected_api_response(data),
         )
+        repo_id = resp.json()["id"]
+
+        # check that the user can read & write the logs of the new repo
+        await client.assert_get_ok(f"/repos/{repo_id}/logs")
+
+    # check that the user has been granted the log_reader and log_writer
+    # roles on the new repo
+    resp = await superadmin_client.assert_get_ok(f"/users/{user.id}")
+    assert resp.json()["roles"] == {
+        "global_roles": ["repo_manager"],
+        "repo_roles": [
+            {
+                "repo_id": repo_id,
+                "roles": ["log_reader", "log_writer"],
+                "readable_entities": None,
+            }
+        ],
+    }
+
+
+async def test_repo_create_as_global_log_reader_and_writer(
+    apikey_builder: ApikeyBuilder, superadmin_client: HttpTestHelper
+):
+    # No repo role is granted when the logs of all repos can already be read & written
+    roles = {"global_roles": ["log_reader", "log_writer", "repo_manager"]}
+    apikey = await apikey_builder(roles)
+
+    async with apikey.client() as client:
+        await client.assert_post_created("/repos", json={"name": "myrepo"})
+
+    resp = await superadmin_client.assert_get_ok(f"/apikeys/{apikey.id}")
+    assert resp.json()["roles"] == {**roles, "repo_roles": []}
+
+
+@pytest.mark.parametrize(
+    "global_log_role, granted_repo_role",
+    [("log_reader", "log_writer"), ("log_writer", "log_reader")],
+)
+async def test_repo_create_as_global_log_reader_or_writer(
+    apikey_builder: ApikeyBuilder,
+    superadmin_client: HttpTestHelper,
+    global_log_role: str,
+    granted_repo_role: str,
+):
+    # Only the repo role not already covered by the global log role is granted
+    roles = {"global_roles": [global_log_role, "repo_manager"]}
+    apikey = await apikey_builder(roles)
+
+    async with apikey.client() as client:
+        resp = await client.assert_post_created("/repos", json={"name": "myrepo"})
+        repo_id = resp.json()["id"]
+
+        # check that the API key can read & write the logs of the new repo
+        await client.assert_post_created(
+            f"/repos/{repo_id}/logs", json=PreparedLog.prepare_data()
+        )
+        await client.assert_get_ok(f"/repos/{repo_id}/logs")
+
+    # check that the API key has been granted the missing repo role only
+    resp = await superadmin_client.assert_get_ok(f"/apikeys/{apikey.id}")
+    assert resp.json()["roles"] == {
+        **roles,
+        "repo_roles": [
+            {
+                "repo_id": repo_id,
+                "roles": [granted_repo_role],
+                "readable_entities": None,
+            }
+        ],
+    }
 
 
 @pytest.mark.parametrize("status", ["enabled", "readonly", "disabled"])
@@ -344,7 +405,15 @@ async def test_repo_get_translation_for_user_not_configured(
     user_builder: UserBuilder, repo: PreparedRepo
 ):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     async with user.client() as client:
@@ -366,7 +435,7 @@ async def test_repo_get_translation_for_user_not_available_for_user_lang(
         },
     )
     repo = await repo_builder({"log_i18n_profile_id": profile.id})
-    user = await user_builder({"logs": {"read": True}}, lang="fr")
+    user = await user_builder({"global_roles": ["log_reader"]}, lang="fr")
 
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
@@ -386,7 +455,7 @@ async def test_repo_get_translation_for_user_available_for_user_lang(
         },
     )
     repo = await repo_builder({"log_i18n_profile_id": profile.id})
-    user = await user_builder({"logs": {"read": True}}, lang="fr")
+    user = await user_builder({"global_roles": ["log_reader"]}, lang="fr")
 
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
@@ -416,7 +485,7 @@ async def test_repo_get_translation_for_user_forbidden(
 async def test_repo_get_translation_for_user_as_apikey(
     apikey_builder: ApikeyBuilder, repo: PreparedRepo
 ):
-    apikey = await apikey_builder({"is_superadmin": True})
+    apikey = await apikey_builder({"global_roles": ["admin"]})
     async with apikey.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_get_forbidden(f"/repos/{repo.id}/translation")
@@ -704,7 +773,7 @@ async def test_repo_list_user_repos_simple(
     # some very basic test to ensure that the response is properly shaped
     # we'll test the permissions in a separate test
 
-    user = await user_builder({"is_superadmin": True})
+    user = await user_builder({"global_roles": ["admin"]})
 
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
@@ -767,7 +836,7 @@ async def test_repo_list_user_repos_with_permissions(
     repo_disabled = await repo_builder({"name": "repo_disabled", "status": "disabled"})
 
     # Test #1 with user having read&write permissions on all repos
-    user = await user_builder({"logs": {"read": True, "write": True}})
+    user = await user_builder({"global_roles": ["log_reader", "log_writer"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await _test_repo_list_user_repos(
@@ -800,20 +869,17 @@ async def test_repo_list_user_repos_with_permissions(
     # Test #2 with user having specific permissions on various repos
     user = await user_builder(
         {
-            "logs": {
-                "repos": [
-                    {"repo_id": repo_1.id, "read": True, "write": False},
-                    {"repo_id": repo_2.id, "read": False, "write": True},
-                    {
-                        "repo_id": repo_3.id,
-                        "read": False,
-                        "write": True,
-                        "readable_entities": ["entity1"],
-                    },
-                    {"repo_id": repo_readonly.id, "read": True, "write": True},
-                    {"repo_id": repo_disabled.id, "read": True, "write": True},
-                ]
-            }
+            "repo_roles": [
+                {"repo_id": repo_1.id, "roles": ["log_reader"]},
+                {"repo_id": repo_2.id, "roles": ["log_writer"]},
+                {
+                    "repo_id": repo_3.id,
+                    "roles": ["log_reader_partial", "log_writer"],
+                    "readable_entities": ["entity1"],
+                },
+                {"repo_id": repo_readonly.id, "roles": ["log_reader", "log_writer"]},
+                {"repo_id": repo_disabled.id, "roles": ["log_reader", "log_writer"]},
+            ]
         }
     )
     async with user.client() as client:
@@ -894,7 +960,7 @@ async def test_repo_list_user_repos_with_permissions(
         )
 
     # Test #3 with user having no log permissions (but can manage repos)
-    user = await user_builder({"management": {"repos": {"read": True, "write": True}}})
+    user = await user_builder({"global_roles": ["repo_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await _test_repo_list_user_repos(
@@ -917,7 +983,7 @@ async def test_repo_list_user_repos_unauthorized(anon_client: HttpTestHelper):
 
 
 async def test_repo_list_user_repos_as_apikey(apikey_builder: ApikeyBuilder):
-    apikey = await apikey_builder({"is_superadmin": True})
+    apikey = await apikey_builder({"global_roles": ["admin"]})
     async with apikey.client() as client:
         await client.assert_get_forbidden("/users/me/repos")
 
@@ -933,7 +999,7 @@ async def test_repo_delete_with_related_resources(
     user_builder: UserBuilder, repo: PreparedRepo
 ):
     remaining_repo = repo  # repo that will not be deleted
-    superadmin = await user_builder({"is_superadmin": True})
+    superadmin = await user_builder({"global_roles": ["admin"]})
 
     async with superadmin.client() as client:
         client: HttpTestHelper  # make pycharm happy
@@ -941,37 +1007,22 @@ async def test_repo_delete_with_related_resources(
         resp = await client.assert_post_created("/repos", json={"name": "repo"})
         to_be_deleted_repo_id = resp.json()["id"]
 
-        # Create an API key with permissions on the to_be_deleted_repo + another repo
-        apikey = await PreparedApikey.create(
-            client,
-            {
-                "name": "apikey",
-                "permissions": {
-                    "logs": {
-                        "repos": [
-                            {"repo_id": to_be_deleted_repo_id, "read": True},
-                            {"repo_id": remaining_repo.id, "read": True},
-                        ]
-                    }
-                },
-            },
-        )
-
-        # Create a user with permissions on the to_be_deleted_repo + another repo
-        user = await PreparedUser.create(
-            client,
-            PreparedUser.prepare_data(
+        # Create an API key and a user with roles on the to_be_deleted_repo + another repo
+        roles = {
+            "repo_roles": [
+                {"repo_id": to_be_deleted_repo_id, "roles": ["log_reader"]},
                 {
-                    "permissions": {
-                        "logs": {
-                            "repos": [
-                                {"repo_id": to_be_deleted_repo_id, "read": True},
-                                {"repo_id": remaining_repo.id, "read": True},
-                            ]
-                        }
-                    },
-                }
-            ),
+                    "repo_id": remaining_repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                },
+            ]
+        }
+        apikey = await PreparedApikey.create(
+            client, PreparedApikey.prepare_data({"roles": roles})
+        )
+        user = await PreparedUser.create(
+            client, PreparedUser.prepare_data({"roles": roles})
         )
 
         # Create a log filter with the to_be_deleted_repo and another filter with another repo
@@ -999,54 +1050,25 @@ async def test_repo_delete_with_related_resources(
     # Check that the related resources have been deleted
     ###
 
+    expected_roles = {
+        "global_roles": [],
+        "repo_roles": [
+            {
+                "repo_id": remaining_repo.id,
+                "roles": ["log_reader_partial"],
+                "readable_entities": ["entity_A"],
+            }
+        ],
+    }
     async with superadmin.client() as client:
         client: HttpTestHelper
         await client.assert_get_ok(
             f"/apikeys/{apikey.id}",
-            expected_json=apikey.expected_api_response(
-                {
-                    "permissions": {
-                        **DEFAULT_PERMISSIONS,
-                        "logs": {
-                            "read": False,
-                            "write": False,
-                            "repos": [
-                                {
-                                    "repo_id": remaining_repo.id,
-                                    "read": True,
-                                    "write": False,
-                                    "readable_entities": [],
-                                }
-                            ],
-                        },
-                    }
-                }
-            ),
+            expected_json=apikey.expected_api_response({"roles": expected_roles}),
         )
-
-    async with superadmin.client() as client:
-        client: HttpTestHelper
         await client.assert_get_ok(
             f"/users/{user.id}",
-            expected_json=user.expected_api_response(
-                {
-                    "permissions": {
-                        **DEFAULT_PERMISSIONS,
-                        "logs": {
-                            "read": False,
-                            "write": False,
-                            "repos": [
-                                {
-                                    "repo_id": remaining_repo.id,
-                                    "read": True,
-                                    "write": False,
-                                    "readable_entities": [],
-                                }
-                            ],
-                        },
-                    }
-                }
-            ),
+            expected_json=user.expected_api_response({"roles": expected_roles}),
         )
 
     async with superadmin.client() as client:

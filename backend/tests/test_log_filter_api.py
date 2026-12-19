@@ -1,6 +1,5 @@
 from typing import Any
 
-
 from conftest import RepoBuilder, UserBuilder
 from helpers.http import HttpTestHelper
 from helpers.log import UNKNOWN_UUID
@@ -22,7 +21,15 @@ async def _test_log_filter_creation(user: PreparedUser, data: dict):
 
 async def test_log_filter_create_simple(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
     await _test_log_filter_creation(
         user,
@@ -331,7 +338,15 @@ async def _test_log_filter_update(
 
 async def test_log_filter_update_simple(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
     await _test_log_filter_update(
         user,
@@ -431,8 +446,8 @@ async def test_log_filter_update_unknown(
 async def test_log_filter_update_forbidden(
     user_builder: UserBuilder, repo: PreparedRepo
 ):
-    user_1 = await user_builder({"is_superadmin": True})
-    user_2 = await user_builder({"is_superadmin": True})
+    user_1 = await user_builder({"global_roles": ["admin"]})
+    user_2 = await user_builder({"global_roles": ["admin"]})
 
     log_filter = await user_1.create_log_filter(
         PreparedLogFilter.prepare_data({"repo_id": repo.id})
@@ -448,7 +463,15 @@ async def test_log_filter_update_forbidden(
 
 async def test_log_filter_get_simple(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     log_filter = await user.create_log_filter(
@@ -510,8 +533,8 @@ async def test_log_filter_get_unknown(log_read_user: PreparedUser, repo: Prepare
 
 
 async def test_log_filter_get_forbidden(user_builder: UserBuilder, repo: PreparedRepo):
-    user_1 = await user_builder({"is_superadmin": True})
-    user_2 = await user_builder({"is_superadmin": True})
+    user_1 = await user_builder({"global_roles": ["admin"]})
+    user_2 = await user_builder({"global_roles": ["admin"]})
 
     log_filter = await user_1.create_log_filter(
         PreparedLogFilter.prepare_data({"repo_id": repo.id})
@@ -524,7 +547,15 @@ async def test_log_filter_get_forbidden(user_builder: UserBuilder, repo: Prepare
 
 async def test_log_filter_list(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     log_filters = [
@@ -677,12 +708,12 @@ async def test_log_filter_list_empty(log_read_user: PreparedUser):
 async def test_log_filter_list_segregation(
     user_builder: UserBuilder, repo: PreparedRepo
 ):
-    user_1 = await user_builder({"is_superadmin": True})
+    user_1 = await user_builder({"global_roles": ["admin"]})
     log_filter_1 = await user_1.create_log_filter(
         PreparedLogFilter.prepare_data({"name": "user 1 filter", "repo_id": repo.id})
     )
 
-    user_2 = await user_builder({"is_superadmin": True})
+    user_2 = await user_builder({"global_roles": ["admin"]})
     log_filter_2 = await user_2.create_log_filter(
         PreparedLogFilter.prepare_data({"name": "user 2 filter", "repo_id": repo.id})
     )
@@ -727,7 +758,15 @@ async def test_log_filter_list_forbidden(user_builder: UserBuilder):
 
 async def test_log_filter_delete(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     log_filter = await user.create_log_filter(
@@ -748,8 +787,8 @@ async def test_log_filter_delete_unknown(log_read_user_client: HttpTestHelper):
 async def test_log_filter_delete_forbidden(
     user_builder: UserBuilder, repo: PreparedRepo
 ):
-    user_1 = await user_builder({"is_superadmin": True})
-    user_2 = await user_builder({"is_superadmin": True})
+    user_1 = await user_builder({"global_roles": ["admin"]})
+    user_2 = await user_builder({"global_roles": ["admin"]})
 
     log_filter = await user_1.create_log_filter(
         PreparedLogFilter.prepare_data({"repo_id": repo.id})

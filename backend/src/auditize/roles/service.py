@@ -163,6 +163,24 @@ def build_roles(input: RolesInput) -> Roles:
     return roles
 
 
+def build_repo_roles_grant(
+    roles: Roles, repo_id: UUID, repo_roles: list[RepoRole]
+) -> RolesInput:
+    """
+    Build a roles update (to be applied with update_roles) granting repo_roles
+    on repo_id in addition to the given roles.
+    """
+    current = _build_roles_input_from_roles(roles)
+    for repo_roles_input in current.repo_roles:
+        if repo_roles_input.repo_id == repo_id:
+            repo_roles_input.roles = list(set(repo_roles_input.roles) | set(repo_roles))
+            break
+    else:
+        current.repo_roles.append(RepoRolesInput(repo_id=repo_id, roles=repo_roles))
+    # NB: global roles are left unchanged
+    return RolesInput(repo_roles=current.repo_roles)
+
+
 def build_roles_output(roles: Roles) -> RolesOutput:
     roles_input = _build_roles_input_from_roles(roles)
     return RolesOutput(

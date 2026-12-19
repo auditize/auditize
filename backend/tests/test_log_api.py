@@ -26,13 +26,7 @@ async def test_log_repo_access_control(
     repo_2 = await repo_builder({})
 
     apikey = await apikey_builder(
-        {
-            "logs": {
-                "repos": [
-                    {"repo_id": repo_1.id, "write": True},
-                ]
-            }
-        }
+        {"repo_roles": [{"repo_id": repo_1.id, "roles": ["log_writer"]}]}
     )
 
     async with apikey.client() as client:
@@ -868,14 +862,13 @@ async def test_get_log_forbidden_entity(
     log_2 = await repo.create_log_with_entity_path(superadmin_client, ["entity_B"])
     apikey = await apikey_builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "readable_entities": ["entity_A"],
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
         }
     )
     async with apikey.client() as client:
@@ -990,14 +983,13 @@ async def test_get_log_attachment_forbidden_entity(
     await log_2.upload_attachment(superadmin_client)
     apikey = await apikey_builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "readable_entities": ["entity_A"],
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
         }
     )
 
@@ -1910,15 +1902,17 @@ async def _test_get_logs_visibility(
 ):
     apikey = await builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "read": False if authorized_entities else True,
-                        "readable_entities": authorized_entities,
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": (
+                        ["log_reader_partial"]
+                        if authorized_entities
+                        else ["log_reader"]
+                    ),
+                    "readable_entities": authorized_entities,
+                }
+            ]
         }
     )
 
@@ -2003,14 +1997,13 @@ async def _test_get_log_visibility(
 ):
     apikey = await builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "readable_entities": authorized_entities,
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": authorized_entities,
+                }
+            ]
         }
     )
 
@@ -2050,15 +2043,17 @@ async def _test_get_log_entities_visibility(
 ):
     authenticated = await builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "read": False if authorized_entities else True,
-                        "readable_entities": authorized_entities,
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": (
+                        ["log_reader_partial"]
+                        if authorized_entities
+                        else ["log_reader"]
+                    ),
+                    "readable_entities": authorized_entities,
+                }
+            ]
         }
     )
 
@@ -2231,15 +2226,17 @@ async def _test_get_log_entity_visibility(
 ):
     apikey = await builder(
         {
-            "logs": {
-                "repos": [
-                    {
-                        "repo_id": repo.id,
-                        "read": False if authorized_entities else True,
-                        "readable_entities": authorized_entities,
-                    }
-                ]
-            }
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": (
+                        ["log_reader_partial"]
+                        if authorized_entities
+                        else ["log_reader"]
+                    ),
+                    "readable_entities": authorized_entities,
+                }
+            ]
         }
     )
 
@@ -2383,7 +2380,15 @@ class _ConsolidatedDataTest:
         )
 
         apikey = await apikey_builder(
-            {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["B"]}]}}
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["B"],
+                    }
+                ]
+            }
         )
         async with apikey.client() as client:
             await client.assert_get_ok(
@@ -2773,7 +2778,15 @@ class _ConsolidatedNameRefPairsTest:
         )
 
         apikey = await apikey_builder(
-            {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["B"]}]}}
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["B"],
+                    }
+                ]
+            }
         )
         async with apikey.client() as client:
             await client.assert_get_ok(
@@ -2960,14 +2973,13 @@ class TestLogTagNames(_ConsolidatedNameRefPairsTest):
         )
         apikey = await apikey_builder(
             {
-                "logs": {
-                    "repos": [
-                        {
-                            "repo_id": repo.id,
-                            "readable_entities": ["A"],
-                        }
-                    ]
-                }
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["A"],
+                    }
+                ]
             }
         )
         async with apikey.client() as client:
@@ -3023,7 +3035,15 @@ class _TestGetSubElementByRef:
             ),
         )
         apikey = await apikey_builder(
-            {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["B"]}]}}
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["B"],
+                    }
+                ]
+            }
         )
         async with apikey.client() as client:
             await client.assert_get_not_found(self.get_path(repo.id, "A"))
@@ -3207,7 +3227,15 @@ class _ConsolidatedCustomFieldsTest:
             ),
         )
         apikey = await apikey_builder(
-            {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["B"]}]}}
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["B"],
+                    }
+                ]
+            }
         )
         async with apikey.client() as client:
             await client.assert_get_ok(
@@ -3314,7 +3342,15 @@ class _CustomFieldsEnumValuesTest:
             ),
         )
         apikey = await apikey_builder(
-            {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["B"]}]}}
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["B"],
+                    }
+                ]
+            }
         )
         async with apikey.client() as client:
             await client.assert_get_ok(

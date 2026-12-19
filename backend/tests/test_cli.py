@@ -39,7 +39,6 @@ async def _assert_user_ok(email, first_name, last_name, password):
     assert resp.json()["first_name"] == first_name
     assert resp.json()["last_name"] == last_name
     assert resp.json()["lang"] == "en"
-    assert resp.json()["permissions"]["is_superadmin"] == True
     async with open_db_session() as session:
         user = await get_user_by_email(session, email)
         assert [assignment.role for assignment in user.roles.global_roles] == [

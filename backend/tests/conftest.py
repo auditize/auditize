@@ -122,28 +122,31 @@ async def apikey():
     return await PreparedApikey.inject_into_db()
 
 
-ApikeyBuilder = Callable[[dict], Awaitable[PreparedApikey]]
+class ApikeyBuilder(Protocol):
+    async def __call__(self, roles: Optional[dict] = None) -> PreparedApikey: ...
 
 
 @pytest.fixture(scope="function")
 def apikey_builder() -> ApikeyBuilder:
-    async def func(permissions):
-        return await PreparedApikey.inject_into_db_with_permissions(permissions)
+    async def func(roles=None):
+        return await PreparedApikey.inject_into_db(
+            PreparedApikey.prepare_model(roles=roles)
+        )
 
     return func
 
 
 class UserBuilder(Protocol):
     async def __call__(
-        self, permissions: dict, lang: Optional[str] = None
+        self, roles: Optional[dict] = None, *, lang: Optional[str] = None
     ) -> PreparedUser: ...
 
 
 @pytest.fixture(scope="function")
 def user_builder() -> UserBuilder:
-    async def func(permissions, lang=None):
+    async def func(roles=None, *, lang=None):
         return await PreparedUser.inject_into_db(
-            user=PreparedUser.prepare_model(permissions=permissions, lang=lang),
+            user=PreparedUser.prepare_model(roles=roles, lang=lang),
             password="dummypassword",
         )
 
@@ -152,35 +155,35 @@ def user_builder() -> UserBuilder:
 
 @pytest.fixture(scope="function")
 async def no_permission_client(apikey_builder):
-    apikey = await apikey_builder({})  # {} == no permissions
+    apikey = await apikey_builder({})  # {} == no roles
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def superadmin_client(apikey_builder):
-    apikey = await apikey_builder({"is_superadmin": True})
+    apikey = await apikey_builder({"global_roles": ["admin"]})
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def repo_read_client(apikey_builder):
-    apikey = await apikey_builder({"management": {"repos": {"read": True}}})
+    apikey = await apikey_builder({"global_roles": ["config_viewer"]})
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def repo_write_client(apikey_builder):
-    apikey = await apikey_builder({"management": {"repos": {"write": True}}})
+    apikey = await apikey_builder({"global_roles": ["repo_manager"]})
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def apikey_read_client(user_builder):
-    user = await user_builder({"management": {"apikeys": {"read": True}}})
+    user = await user_builder({"global_roles": ["config_viewer"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -188,7 +191,7 @@ async def apikey_read_client(user_builder):
 
 @pytest.fixture(scope="function")
 async def apikey_write_client(user_builder):
-    user = await user_builder({"management": {"apikeys": {"write": True}}})
+    user = await user_builder({"global_roles": ["apikey_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -196,9 +199,7 @@ async def apikey_write_client(user_builder):
 
 @pytest.fixture(scope="function")
 async def apikey_rw_client(user_builder):
-    user = await user_builder(
-        {"management": {"apikeys": {"read": True, "write": True}}}
-    )
+    user = await user_builder({"global_roles": ["apikey_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -206,7 +207,7 @@ async def apikey_rw_client(user_builder):
 
 @pytest.fixture(scope="function")
 async def user_read_client(apikey_builder):
-    apikey = await apikey_builder({"management": {"users": {"read": True}}})
+    apikey = await apikey_builder({"global_roles": ["config_viewer"]})
     async with apikey.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -214,7 +215,7 @@ async def user_read_client(apikey_builder):
 
 @pytest.fixture(scope="function")
 async def user_write_client(apikey_builder):
-    apikey = await apikey_builder({"management": {"users": {"write": True}}})
+    apikey = await apikey_builder({"global_roles": ["user_manager"]})
     async with apikey.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -222,9 +223,7 @@ async def user_write_client(apikey_builder):
 
 @pytest.fixture(scope="function")
 async def user_rw_client(apikey_builder):
-    apikey = await apikey_builder(
-        {"management": {"users": {"read": True, "write": True}}}
-    )
+    apikey = await apikey_builder({"global_roles": ["user_manager"]})
     async with apikey.client() as client:
         client: HttpTestHelper  # make pycharm happy
         yield client
@@ -232,14 +231,14 @@ async def user_rw_client(apikey_builder):
 
 @pytest.fixture(scope="function")
 async def log_read_client(apikey_builder):
-    apikey = await apikey_builder({"logs": {"read": True}})
+    apikey = await apikey_builder({"global_roles": ["log_reader"]})
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def log_read_user(user_builder):
-    return await user_builder({"logs": {"read": True}})
+    return await user_builder({"global_roles": ["log_reader"]})
 
 
 @pytest.fixture(scope="function")
@@ -251,13 +250,13 @@ async def log_read_user_client(log_read_user):
 
 @pytest.fixture(scope="function")
 async def log_write_client(apikey_builder):
-    apikey = await apikey_builder({"logs": {"write": True}})
+    apikey = await apikey_builder({"global_roles": ["log_writer"]})
     async with apikey.client() as client:
         yield client
 
 
 @pytest.fixture(scope="function")
 async def log_rw_client(apikey_builder):
-    apikey = await apikey_builder({"logs": {"read": True, "write": True}})
+    apikey = await apikey_builder({"global_roles": ["log_reader", "log_writer"]})
     async with apikey.client() as client:
         yield client

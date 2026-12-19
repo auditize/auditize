@@ -18,11 +18,11 @@ from auditize.apikey.models import (
 from auditize.auth.authorizer import Authenticated, Require
 from auditize.dependencies import get_db_session
 from auditize.exceptions import PermissionDenied
-from auditize.permissions.assertions import (
+from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
+from auditize.permissions2.assertions import (
     can_read_apikey,
     can_write_apikey,
 )
-from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
 from auditize.roles.service import authorize_no_higher_roles, authorize_roles_grant
 
 router = APIRouter(

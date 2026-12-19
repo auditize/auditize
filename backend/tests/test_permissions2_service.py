@@ -200,3 +200,61 @@ def test_global_and_repo_roles():
             ],
         },
     )
+
+
+def _build_permissions(roles_data: dict):
+    return build_permissions(build_roles(RolesInput.model_validate(roles_data)))
+
+
+@pytest.mark.parametrize(
+    "roles,expected",
+    [
+        ({}, set()),
+        ({"global_roles": ["config_viewer"]}, set()),
+        ({"global_roles": ["log_writer"]}, set()),
+        ({"global_roles": ["admin"]}, None),
+        ({"global_roles": ["log_reader"]}, None),
+        ({"repo_roles": [{"repo_id": REPO_1, "roles": ["log_reader"]}]}, None),
+        ({"repo_roles": [{"repo_id": REPO_1, "roles": ["log_writer"]}]}, set()),
+        ({"repo_roles": [{"repo_id": REPO_2, "roles": ["log_reader"]}]}, set()),
+        (
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": REPO_1,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["entity_A", "entity_B"],
+                    }
+                ]
+            },
+            {"entity_A", "entity_B"},
+        ),
+        (
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": REPO_1,
+                        "roles": ["log_reader_partial", "log_writer"],
+                        "readable_entities": ["entity_A"],
+                    }
+                ]
+            },
+            {"entity_A"},
+        ),
+    ],
+)
+def test_get_repo_readable_entities(roles: dict, expected: set[str] | None):
+    perms = _build_permissions(roles)
+    assert perms.get_repo_readable_entities(REPO_1) == expected
+
+
+def test_get_repo_permissions():
+    perms = _build_permissions(
+        {"repo_roles": [{"repo_id": REPO_1, "roles": ["log_reader"]}]}
+    )
+    assert perms.get_repo_permissions(REPO_1).model_dump() == {
+        "repo_id": REPO_1,
+        "permissions": ["log:read"],
+        "readable_entities": None,
+    }
+    assert perms.get_repo_permissions(REPO_2) is None
