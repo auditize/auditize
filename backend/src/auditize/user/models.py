@@ -21,6 +21,8 @@ from auditize.permissions.service import (
     build_permissions_output,
     compute_applicable_permissions,
 )
+from auditize.permissions2.models import Permissions as Permissions2
+from auditize.permissions2.service import build_permissions as build_permissions2
 from auditize.roles.models import (
     RolesInput,
     RolesOutput,
@@ -199,6 +201,32 @@ class UserMeResponse(BaseModel):
     @classmethod
     def from_user(cls, user: User):
         return cls.model_validate(user)
+
+
+# TODO: temporary model name: once the frontend is migrated to roles, this model
+# replaces the legacy one and loses its "2" suffix (as the endpoints using it)
+class UserMeResponse2(BaseModel):
+    id: UUID = _UserIdField()
+    first_name: str = _UserFirstNameField()
+    last_name: str = _UserLastNameField()
+    email: str = _UserEmailField()
+    lang: Lang = _UserLangField()
+    roles: RolesOutput = _UserRolesField()
+    permissions: Permissions2 = Field(
+        description="The user effective permissions (as granted by the user roles)"
+    )
+
+    @classmethod
+    def from_user(cls, user: User):
+        return cls(
+            id=user.id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            lang=user.lang,
+            roles=build_roles_output(user.roles),
+            permissions=build_permissions2(user.roles),
+        )
 
 
 class UserMeUpdateRequest(BaseModel):

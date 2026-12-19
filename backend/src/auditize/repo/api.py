@@ -40,8 +40,11 @@ from auditize.repo.models import (
     RepoWithStatsResponse,
     UserRepoListParams,
     UserRepoListResponse,
+    UserRepoListResponse2,
     UserRepoPermissions,
+    UserRepoPermissions2,
 )
+from auditize.permissions2.models import RepoPermission
 from auditize.roles.models import RepoRole
 from auditize.roles.service import build_repo_roles_grant
 from auditize.user.models import UserUpdate
@@ -259,6 +262,56 @@ async def list_user_repos(
                 authorized.role_permissions.get_repo_readable_entities(repo_read.id)
                 or []
             ),
+        )
+
+    return repo_list
+
+
+# TODO: temporary endpoint name: once the frontend is migrated to roles, this
+# endpoint replaces the legacy one and loses its "2" suffix
+@router.get(
+    "/users/me/repos2",
+    summary="List user accessible repositories (v2)",
+    operation_id="list_user_repos2",
+    tags=["user", "internal"],
+    response_model=UserRepoListResponse2,
+)
+async def list_user_repos2(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    authorized: Annotated[Authenticated, Depends(RequireUser())],
+    params: Annotated[UserRepoListParams, Query()],
+):
+    repos, page_info = await service.get_user_repos(
+        session,
+        user=authorized.user,
+        user_can_read=params.has_read_permission,
+        user_can_write=params.has_write_permission,
+        page=params.page,
+        page_size=params.page_size,
+    )
+
+    repo_list = UserRepoListResponse2.build(repos, page_info)
+    for repo_read, repo in zip(repo_list.items, repos):
+        permissions = []
+        readable_entities = None
+        if repo.status in (RepoStatus.ENABLED, RepoStatus.READONLY):
+            if authorized.comply(
+                can_read_logs_from_repo(repo_read.id, on_all_entities=True)
+            ):
+                permissions.append(RepoPermission.LOG_READ)
+            else:
+                entities = authorized.role_permissions.get_repo_readable_entities(
+                    repo_read.id
+                )
+                if entities:
+                    permissions.append(RepoPermission.LOG_READ_PARTIAL)
+                    readable_entities = list(entities)
+        if repo.status == RepoStatus.ENABLED and authorized.comply(
+            can_write_logs_to_repo(repo_read.id)
+        ):
+            permissions.append(RepoPermission.LOG_WRITE)
+        repo_read.permissions = UserRepoPermissions2(
+            permissions=permissions, readable_entities=readable_entities
         )
 
     return repo_list

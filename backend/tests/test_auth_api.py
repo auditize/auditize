@@ -79,6 +79,91 @@ async def test_user_login_wrong_password(user_builder: UserBuilder):
         )
 
 
+# TODO: tests of the "2" endpoints: once the frontend is migrated to roles,
+# they replace the tests of the legacy endpoints and lose their "2" suffix
+
+
+async def test_user_login2(anon_client: HttpTestHelper, repo: PreparedRepo):
+    user = await PreparedUser.inject_into_db(
+        PreparedUser.prepare_model(
+            roles={
+                "global_roles": ["user_manager"],
+                "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}],
+            }
+        )
+    )
+    now = int(time.time())
+    resp = await anon_client.assert_post_ok(
+        "/auth/user/login2",
+        json={"email": user.email, "password": user.password},
+        expected_json={
+            "id": user.id,
+            "first_name": user.data["first_name"],
+            "last_name": user.data["last_name"],
+            "email": user.data["email"],
+            "lang": "en",
+            "roles": {
+                "global_roles": ["user_manager"],
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader"],
+                        "readable_entities": None,
+                    }
+                ],
+            },
+            "permissions": {
+                "global_permissions": ["user:read", "user:write"],
+                "repo_permissions": [
+                    {
+                        "repo_id": repo.id,
+                        "permissions": ["log:read"],
+                        "readable_entities": None,
+                    }
+                ],
+            },
+        },
+    )
+    ic(resp.cookies)
+    _assert_cookie(resp, now)
+
+    # test that the cookie auth actually works
+    await anon_client.assert_get_ok("/users/me2")
+
+
+async def test_user_login2_cookie_secure(anon_client: HttpTestHelper):
+    user = await PreparedUser.inject_into_db()
+    now = int(time.time())
+    with patch("auditize.auth.api.get_config") as mock:
+        mock.return_value.cookie_secure = True
+        resp = await anon_client.assert_post_ok(
+            "/auth/user/login2",
+            json={"email": user.email, "password": user.password},
+        )
+    ic(resp.cookies)
+    _assert_cookie(resp, now, expected_secure=True)
+
+    # test that the cookie auth actually works
+    await anon_client.assert_get_ok("/users/me2")
+
+
+async def test_user_login2_unknown_email(anon_client: HttpTestHelper):
+    await anon_client.assert_post_unauthorized(
+        "/auth/user/login2",
+        json={"email": "unknown.guy@example.net", "password": "somepassword"},
+    )
+
+
+async def test_user_login2_wrong_password(user_builder: UserBuilder):
+    user = await user_builder({})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_post_unauthorized(
+            "/auth/user/login2",
+            json={"email": user.email, "password": "wrongpassword"},
+        )
+
+
 async def test_user_logout(user_builder: UserBuilder):
     user = await user_builder({})
     async with user.client() as client:
