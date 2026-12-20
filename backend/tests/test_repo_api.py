@@ -1173,6 +1173,73 @@ async def test_repo_list_user_repos2_with_permissions(
         )
 
 
+@pytest.mark.parametrize(
+    "global_role,repo_role",
+    [("log_reader", "log_writer"), ("log_writer", "log_reader")],
+)
+async def test_repo_list_user_repos2_read_and_write_from_global_and_repo_roles(
+    user_builder: UserBuilder,
+    repo_builder: RepoBuilder,
+    global_role: str,
+    repo_role: str,
+):
+    # The read (or write) permission comes from a global role and the other
+    # one from a repo role: the repo must be returned when both are requested
+    repo_1 = await repo_builder({"name": "repo_1"})
+    await repo_builder({"name": "repo_2"})
+    user = await user_builder(
+        {
+            "global_roles": [global_role],
+            "repo_roles": [{"repo_id": repo_1.id, "roles": [repo_role]}],
+        }
+    )
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await _test_repo_list_user_repos2(
+            client,
+            {"has_read_permission": True, "has_write_permission": True},
+            {
+                repo_1.id: {
+                    "permissions": ["log:read", "log:write"],
+                    "readable_entities": None,
+                }
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "global_role,expected_permissions",
+    [("log_reader", ["log:read"]), ("log_writer", ["log:write"])],
+)
+async def test_repo_list_user_repos2_global_role_without_filter(
+    user_builder: UserBuilder,
+    repo_builder: RepoBuilder,
+    global_role: str,
+    expected_permissions: list[str],
+):
+    # A global log role gives access to all repos, they must be returned
+    # when no permission filter is requested
+    repo_1 = await repo_builder({"name": "repo_1"})
+    repo_2 = await repo_builder({"name": "repo_2"})
+    user = await user_builder({"global_roles": [global_role]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await _test_repo_list_user_repos2(
+            client,
+            {},
+            {
+                repo_1.id: {
+                    "permissions": expected_permissions,
+                    "readable_entities": None,
+                },
+                repo_2.id: {
+                    "permissions": expected_permissions,
+                    "readable_entities": None,
+                },
+            },
+        )
+
+
 async def test_repo_list_user_repos2_unauthorized(anon_client: HttpTestHelper):
     # /users/me/repos2 does not require any permission (as its job is to
     # return authorized repos for log access)

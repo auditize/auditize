@@ -1,5 +1,5 @@
 from collections import defaultdict
-from typing import Any, Generator, Sequence
+from typing import Any, Sequence
 from uuid import UUID, uuid4
 
 import elasticsearch
@@ -32,10 +32,8 @@ from auditize.repo.sql_models import Repo, RepoStatus
 from auditize.roles.assertions import (
     can_read_logs_from_all_repos,
     can_write_logs_to_all_repos,
-    permissions_and,
 )
 from auditize.roles.models import RepoRole
-from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
 
 
@@ -160,49 +158,38 @@ async def get_repos(
     )
 
 
-def _filter_repo_by_log_roles(
-    roles: Roles,
-    has_read_perm: bool,
-    has_write_perm: bool,
-) -> Generator[UUID, None, None]:
-    repo_roles: defaultdict[UUID, set[RepoRole]] = defaultdict(set)
-    for assignment in roles.repo_roles:
-        repo_roles[assignment.repo_id].add(assignment.role)
-
-    for repo_id, roles_on_repo in repo_roles.items():
-        read_ok = (
-            RepoRole.LOG_READER in roles_on_repo
-            or RepoRole.LOG_READER_PARTIAL in roles_on_repo
-            if has_read_perm
-            else True
-        )
-        write_ok = RepoRole.LOG_WRITER in roles_on_repo if has_write_perm else True
-        if read_ok and write_ok:
-            yield repo_id
-
-
 def _get_authorized_repo_ids_for_user(
     user: User, has_read_perm: bool, has_write_perm: bool
 ) -> Sequence[UUID] | None:
-    no_filtering_needed = any(
-        (
-            permissions_and(
-                can_read_logs_from_all_repos(), can_write_logs_to_all_repos()
-            )(user.roles),
-            (
-                can_read_logs_from_all_repos()(user.roles)
-                and (has_read_perm and not has_write_perm)
-            ),
-            (
-                can_write_logs_to_all_repos()(user.roles)
-                and (has_write_perm and not has_read_perm)
-            ),
+    can_read_all = can_read_logs_from_all_repos()(user.roles)
+    can_write_all = can_write_logs_to_all_repos()(user.roles)
+
+    def is_authorized(read: bool, write: bool) -> bool:
+        return (
+            (read or write)
+            and (read or not has_read_perm)
+            and (write or not has_write_perm)
         )
-    )
-    if no_filtering_needed:
+
+    # A repo without repo roles only gets the global roles: if these are enough,
+    # all repos are authorized
+    if is_authorized(can_read_all, can_write_all):
         return None
 
-    return list(_filter_repo_by_log_roles(user.roles, has_read_perm, has_write_perm))
+    repo_roles: defaultdict[UUID, set[RepoRole]] = defaultdict(set)
+    for assignment in user.roles.repo_roles:
+        repo_roles[assignment.repo_id].add(assignment.role)
+
+    return [
+        repo_id
+        for repo_id, roles_on_repo in repo_roles.items()
+        if is_authorized(
+            can_read_all
+            or RepoRole.LOG_READER in roles_on_repo
+            or RepoRole.LOG_READER_PARTIAL in roles_on_repo,
+            can_write_all or RepoRole.LOG_WRITER in roles_on_repo,
+        )
+    ]
 
 
 async def get_user_repos(
