@@ -2,7 +2,7 @@ from uuid import UUID
 
 import pytest
 
-from auditize.permissions2.assertions import (
+from auditize.roles.assertions import (
     can_read_apikey,
     can_read_logs_from_all_repos,
     can_read_logs_from_any_repo,
@@ -17,7 +17,6 @@ from auditize.permissions2.assertions import (
     permissions_and,
     permissions_or,
 )
-from auditize.permissions2.service import build_permissions
 from auditize.roles.models import RolesInput
 from auditize.roles.service import build_roles
 
@@ -26,9 +25,9 @@ REPO_2 = UUID("4b3a4f91-8131-4d06-8edb-7d9d1353217b")
 
 
 def assert_permission(roles, assertions, result):
-    perms = build_permissions(build_roles(RolesInput.model_validate(roles)))
+    roles = build_roles(RolesInput.model_validate(roles))
     for assertion in assertions:
-        assert assertion(perms) is result
+        assert assertion(roles) is result
 
 
 def assert_authorized(roles, *assertions):

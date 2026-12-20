@@ -19,7 +19,7 @@ from auditize.database.dbm import open_db_session
 from auditize.llm_tools.adapter import is_tool_usage_error, split_tool_signature
 from auditize.llm_tools.service import ToolContext, ToolLogService
 from auditize.logger import get_logger
-from auditize.permissions2.assertions import can_read_logs_from_repo
+from auditize.roles.assertions import can_read_logs_from_repo
 
 logger = get_logger(__name__)
 

@@ -10,7 +10,7 @@ from auditize.auth.authorizer import Authenticated, Require, RequireUser
 from auditize.dependencies import get_db_session
 from auditize.exceptions import PermissionDenied
 from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
-from auditize.permissions2.assertions import can_read_user, can_write_user
+from auditize.roles.assertions import can_read_user, can_write_user
 from auditize.roles.service import authorize_no_higher_roles, authorize_roles_grant
 from auditize.user import service
 from auditize.user.models import (

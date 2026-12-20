@@ -16,12 +16,12 @@ from auditize.auth.jwt import (
 from auditize.database.dbm import open_db_session
 from auditize.exceptions import AuthenticationFailure
 from auditize.permissions.models import PermissionsInput
-from auditize.permissions2.assertions import (
+from auditize.permissions2.models import Permissions as RolePermissions
+from auditize.roles.assertions import (
     can_read_logs_from_repo,
     can_read_repo,
     can_write_repo,
 )
-from auditize.permissions2.models import Permissions as RolePermissions
 from auditize.roles.models import RolesInput, RolesOutput
 from auditize.roles.service import build_roles_output
 from conftest import ApikeyBuilder, UserBuilder

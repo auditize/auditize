@@ -19,14 +19,14 @@ from auditize.exceptions import (
 )
 from auditize.permissions.service import authorize_grant, build_permissions
 from auditize.permissions.sql_models import Permissions
-from auditize.permissions2.assertions import (
-    PermissionAssertion,
-    can_read_logs_from_repo,
-    can_write_logs_to_repo,
-)
 from auditize.permissions2.models import Permissions as RolePermissions
 from auditize.permissions2.service import (
     build_permissions as build_role_permissions,
+)
+from auditize.roles.assertions import (
+    PermissionAssertion,
+    can_read_logs_from_repo,
+    can_write_logs_to_repo,
 )
 from auditize.roles.service import authorize_no_higher_roles, build_roles
 from auditize.roles.sql_models import Roles
@@ -95,7 +95,7 @@ class Authenticated:
         return build_role_permissions(self.roles)
 
     def comply(self, assertion: PermissionAssertion) -> bool:
-        return assertion(self.role_permissions)
+        return assertion(self.roles)
 
     def ensure_user(self):
         if not self.user:

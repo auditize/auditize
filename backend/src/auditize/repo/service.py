@@ -26,17 +26,17 @@ from auditize.log.index import create_index, delete_index
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
 from auditize.permissions.models import Permissions
-from auditize.permissions2.assertions import (
-    can_read_logs_from_all_repos,
-    can_write_logs_to_all_repos,
-    permissions_and,
-)
 from auditize.permissions2.models import RepoPermission, RepoPermissions
 from auditize.permissions2.service import (
     build_permissions as build_role_permissions,
 )
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
+from auditize.roles.assertions import (
+    can_read_logs_from_all_repos,
+    can_write_logs_to_all_repos,
+    permissions_and,
+)
 from auditize.user.sql_models import User
 
 
@@ -185,18 +185,17 @@ def _filter_repo_by_log_permissions(
 def _get_authorized_repo_ids_for_user(
     user: User, has_read_perm: bool, has_write_perm: bool
 ) -> Sequence[UUID] | None:
-    perms = build_role_permissions(user.roles)
     no_filtering_needed = any(
         (
             permissions_and(
                 can_read_logs_from_all_repos(), can_write_logs_to_all_repos()
-            )(perms),
+            )(user.roles),
             (
-                can_read_logs_from_all_repos()(perms)
+                can_read_logs_from_all_repos()(user.roles)
                 and (has_read_perm and not has_write_perm)
             ),
             (
-                can_write_logs_to_all_repos()(perms)
+                can_write_logs_to_all_repos()(user.roles)
                 and (has_write_perm and not has_read_perm)
             ),
         )
@@ -206,7 +205,9 @@ def _get_authorized_repo_ids_for_user(
 
     return list(
         _filter_repo_by_log_permissions(
-            perms.repo_permissions, has_read_perm, has_write_perm
+            build_role_permissions(user.roles).repo_permissions,
+            has_read_perm,
+            has_write_perm,
         )
     )
 
