@@ -1,3 +1,4 @@
+from collections import defaultdict
 from typing import Any, Generator, Sequence
 from uuid import UUID, uuid4
 
@@ -26,10 +27,6 @@ from auditize.log.index import create_index, delete_index
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
 from auditize.permissions.models import Permissions
-from auditize.permissions2.models import RepoPermission, RepoPermissions
-from auditize.permissions2.service import (
-    build_permissions as build_role_permissions,
-)
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
 from auditize.roles.assertions import (
@@ -37,6 +34,8 @@ from auditize.roles.assertions import (
     can_write_logs_to_all_repos,
     permissions_and,
 )
+from auditize.roles.models import RepoRole
+from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
 
 
@@ -161,25 +160,25 @@ async def get_repos(
     )
 
 
-def _filter_repo_by_log_permissions(
-    repo_permissions: list[RepoPermissions],
+def _filter_repo_by_log_roles(
+    roles: Roles,
     has_read_perm: bool,
     has_write_perm: bool,
 ) -> Generator[UUID, None, None]:
-    for repo_perms in repo_permissions:
+    repo_roles: defaultdict[UUID, set[RepoRole]] = defaultdict(set)
+    for assignment in roles.repo_roles:
+        repo_roles[assignment.repo_id].add(assignment.role)
+
+    for repo_id, roles_on_repo in repo_roles.items():
         read_ok = (
-            RepoPermission.LOG_READ in repo_perms.permissions
-            or RepoPermission.LOG_READ_PARTIAL in repo_perms.permissions
+            RepoRole.LOG_READER in roles_on_repo
+            or RepoRole.LOG_READER_PARTIAL in roles_on_repo
             if has_read_perm
             else True
         )
-        write_ok = (
-            RepoPermission.LOG_WRITE in repo_perms.permissions
-            if has_write_perm
-            else True
-        )
+        write_ok = RepoRole.LOG_WRITER in roles_on_repo if has_write_perm else True
         if read_ok and write_ok:
-            yield repo_perms.repo_id
+            yield repo_id
 
 
 def _get_authorized_repo_ids_for_user(
@@ -203,13 +202,7 @@ def _get_authorized_repo_ids_for_user(
     if no_filtering_needed:
         return None
 
-    return list(
-        _filter_repo_by_log_permissions(
-            build_role_permissions(user.roles).repo_permissions,
-            has_read_perm,
-            has_write_perm,
-        )
-    )
+    return list(_filter_repo_by_log_roles(user.roles, has_read_perm, has_write_perm))
 
 
 async def get_user_repos(

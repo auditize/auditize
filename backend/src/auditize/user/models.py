@@ -21,13 +21,13 @@ from auditize.permissions.service import (
     build_permissions_output,
     compute_applicable_permissions,
 )
-from auditize.permissions2.models import Permissions as Permissions2
-from auditize.permissions2.service import build_permissions as build_permissions2
+from auditize.roles.models import Permissions as Permissions2
 from auditize.roles.models import (
     RolesInput,
     RolesOutput,
     build_roles_input_description,
 )
+from auditize.roles.service import build_permissions as build_permissions2
 from auditize.roles.service import build_roles_output
 from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User

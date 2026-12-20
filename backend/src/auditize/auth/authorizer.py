@@ -1,5 +1,4 @@
 import dataclasses
-import functools
 from typing import Annotated, Callable
 from uuid import UUID
 
@@ -19,10 +18,6 @@ from auditize.exceptions import (
 )
 from auditize.permissions.service import authorize_grant, build_permissions
 from auditize.permissions.sql_models import Permissions
-from auditize.permissions2.models import Permissions as RolePermissions
-from auditize.permissions2.service import (
-    build_permissions as build_role_permissions,
-)
 from auditize.roles.assertions import (
     PermissionAssertion,
     can_read_logs_from_repo,
@@ -88,11 +83,6 @@ class Authenticated:
         raise Exception(
             "Authenticated is neither a user, an API key nor an access token"
         )  # pragma: no cover
-
-    # NB: to be renamed to "permissions" once the legacy permission system is removed
-    @functools.cached_property
-    def role_permissions(self) -> RolePermissions:
-        return build_role_permissions(self.roles)
 
     def comply(self, assertion: PermissionAssertion) -> bool:
         return assertion(self.roles)

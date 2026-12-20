@@ -141,3 +141,56 @@ class RolesOutput(BaseModel):
         return sorted(repo_roles, key=lambda repo_roles: repo_roles.repo_id)
 
     model_config = ConfigDict(json_schema_extra={"example": _ROLES_EXAMPLE})
+
+
+class GlobalPermission(StrEnum):
+    REPO_READ = "repo:read"
+    REPO_WRITE = "repo:write"
+    USER_READ = "user:read"
+    USER_WRITE = "user:write"
+    APIKEY_READ = "apikey:read"
+    APIKEY_WRITE = "apikey:write"
+    LOG_READ = "log:read"
+    LOG_READ_PARTIAL = "log:read_partial"
+    LOG_WRITE = "log:write"
+    LOG_WRITE_PARTIAL = "log:write_partial"
+
+
+class RepoPermission(StrEnum):
+    LOG_READ = "log:read"
+    LOG_READ_PARTIAL = "log:read_partial"
+    LOG_WRITE = "log:write"
+
+
+_PERMISSIONS_EXAMPLE = {
+    "global_permissions": [
+        "apikey:read",
+        "log:read_partial",
+        "log:write",
+        "repo:read",
+        "user:read",
+    ],
+}
+
+
+def _GlobalPermissionsField(**kwargs):  # noqa
+    return Field(
+        description="Permissions applying across the whole Auditize instance: "
+        "`log:read` and `log:write` apply to the logs of all repositories, "
+        "`log:read_partial` and `log:write_partial` mean that logs can be read "
+        "(respectively written) on at least one repository",
+        **kwargs,
+    )
+
+
+class Permissions(BaseModel):
+    global_permissions: list[GlobalPermission] = _GlobalPermissionsField()
+
+    # NB: permissions are a set, they are sorted to get a stable output
+    @field_validator("global_permissions")
+    def sort_global_permissions(
+        cls, permissions: list[GlobalPermission]
+    ) -> list[GlobalPermission]:
+        return sorted(permissions)
+
+    model_config = ConfigDict(json_schema_extra={"example": _PERMISSIONS_EXAMPLE})

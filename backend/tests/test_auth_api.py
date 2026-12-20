@@ -113,14 +113,7 @@ async def test_user_login2(anon_client: HttpTestHelper, repo: PreparedRepo):
                 ],
             },
             "permissions": {
-                "global_permissions": ["user:read", "user:write"],
-                "repo_permissions": [
-                    {
-                        "repo_id": repo.id,
-                        "permissions": ["log:read"],
-                        "readable_entities": None,
-                    }
-                ],
+                "global_permissions": ["log:read_partial", "user:read", "user:write"],
             },
         },
     )

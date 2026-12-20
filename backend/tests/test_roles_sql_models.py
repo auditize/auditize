@@ -1,12 +1,15 @@
 # NB: the roles management is covered by the users and API keys API tests,
-# these tests only check the deletion cascades at the SQL level.
+# these tests check the deletion cascades at the SQL level and the Roles methods.
 
 from uuid import UUID
 
+import pytest
 from sqlalchemy import func, select
 
 from auditize.apikey.service import delete_apikey
 from auditize.database.dbm import open_db_session
+from auditize.roles.models import RolesInput
+from auditize.roles.service import build_roles
 from auditize.roles.sql_models import (
     GlobalRoleAssignment,
     RepoRoleAssignment,
@@ -97,3 +100,61 @@ async def test_repo_deletion_deletes_repo_roles(superadmin_client: HttpTestHelpe
     )
     assert await _count(RepoRoleAssignment) == 0
     assert await _count(RepoRoleAssignmentReadableEntity) == 0
+
+
+_REPO_1 = UUID("8276de01-c6f2-4174-bbbf-cadb8e9832e6")
+_REPO_2 = UUID("4b3a4f91-8131-4d06-8edb-7d9d1353217b")
+
+
+@pytest.mark.parametrize(
+    "roles,expected",
+    [
+        ({}, set()),
+        ({"global_roles": ["config_viewer"]}, set()),
+        ({"global_roles": ["log_writer"]}, set()),
+        ({"global_roles": ["admin"]}, None),
+        ({"global_roles": ["log_reader"]}, None),
+        ({"repo_roles": [{"repo_id": _REPO_1, "roles": ["log_reader"]}]}, None),
+        ({"repo_roles": [{"repo_id": _REPO_1, "roles": ["log_writer"]}]}, set()),
+        ({"repo_roles": [{"repo_id": _REPO_2, "roles": ["log_reader"]}]}, set()),
+        (
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": _REPO_1,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["entity_A", "entity_B"],
+                    }
+                ]
+            },
+            {"entity_A", "entity_B"},
+        ),
+        (
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": _REPO_1,
+                        "roles": ["log_reader_partial", "log_writer"],
+                        "readable_entities": ["entity_A"],
+                    }
+                ]
+            },
+            {"entity_A"},
+        ),
+        (
+            {
+                "repo_roles": [
+                    {
+                        "repo_id": _REPO_2,
+                        "roles": ["log_reader_partial"],
+                        "readable_entities": ["entity_A"],
+                    }
+                ]
+            },
+            set(),
+        ),
+    ],
+)
+def test_get_repo_readable_entities(roles: dict, expected: set[str] | None):
+    roles = build_roles(RolesInput.model_validate(roles))
+    assert roles.get_repo_readable_entities(_REPO_1) == expected

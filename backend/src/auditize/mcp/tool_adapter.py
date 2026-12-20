@@ -71,7 +71,7 @@ def get_authorized_entities(
     log_service: ToolLogService = Depends(get_log_service),
     authorized: Authenticated = Depends(get_authorized),
 ) -> set[str] | None:
-    return authorized.role_permissions.get_repo_readable_entities(log_service.repo.id)
+    return authorized.roles.get_repo_readable_entities(log_service.repo.id)
 
 
 async def get_tool_context(

@@ -62,6 +62,31 @@ class Roles(SqlModel):
         lazy="selectin", cascade="all, delete-orphan"
     )
 
+    def get_repo_readable_entities(self, repo_id: UUID) -> set[str] | None:
+        """
+        Return the log entities readable on the given repository:
+        - None if all entities are readable (no restriction),
+        - an empty set if no entity is readable,
+        - the set of readable entity refs otherwise.
+        """
+        # NB: the roles are expected to be normalized (see roles.service.normalize_roles)
+        if any(
+            assignment.role in (GlobalRole.ADMIN, GlobalRole.LOG_READER)
+            for assignment in self.global_roles
+        ):
+            return None
+        readable_entities = set()
+        for assignment in self.repo_roles:
+            if assignment.repo_id != repo_id:
+                continue
+            if assignment.role == RepoRole.LOG_READER:
+                return None
+            if assignment.role == RepoRole.LOG_READER_PARTIAL:
+                readable_entities = {
+                    entity.ref for entity in assignment.readable_entities
+                }
+        return readable_entities
+
 
 class HasRoles:
     @declared_attr

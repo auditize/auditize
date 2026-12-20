@@ -677,16 +677,10 @@ async def test_get_user_me2(user_builder: UserBuilder, repo: PreparedRepo):
                 "permissions": {
                     "global_permissions": [
                         "apikey:read",
+                        "log:read_partial",
                         "log:write",
                         "repo:read",
                         "user:read",
-                    ],
-                    "repo_permissions": [
-                        {
-                            "repo_id": repo.id,
-                            "permissions": ["log:read_partial"],
-                            "readable_entities": ["entity1", "entity2"],
-                        }
                     ],
                 },
             },
@@ -706,7 +700,7 @@ async def test_get_user_me2_without_roles(user_builder: UserBuilder):
                 "lang": "en",
                 "email": user.data["email"],
                 "roles": {"global_roles": [], "repo_roles": []},
-                "permissions": {"global_permissions": [], "repo_permissions": []},
+                "permissions": {"global_permissions": []},
             },
         )
 
@@ -735,10 +729,7 @@ async def test_update_user_me2_lang(user_builder: UserBuilder):
                 "lang": "fr",
                 "email": user.data["email"],
                 "roles": {"global_roles": ["log_reader"], "repo_roles": []},
-                "permissions": {
-                    "global_permissions": ["log:read"],
-                    "repo_permissions": [],
-                },
+                "permissions": {"global_permissions": ["log:read"]},
             },
         )
 

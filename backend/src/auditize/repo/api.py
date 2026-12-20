@@ -18,7 +18,6 @@ from auditize.dependencies import get_db_session
 from auditize.i18n.lang import Lang
 from auditize.log.service import LogService
 from auditize.log_i18n_profile.models import LogLabels
-from auditize.permissions2.models import RepoPermission
 from auditize.repo import service
 from auditize.repo.models import (
     RepoCreate,
@@ -45,7 +44,7 @@ from auditize.roles.assertions import (
     can_write_repo,
     permissions_and,
 )
-from auditize.roles.models import RepoRole
+from auditize.roles.models import RepoPermission, RepoRole
 from auditize.roles.service import build_repo_roles_grant
 from auditize.user.models import UserUpdate
 from auditize.user.service import update_user
@@ -259,8 +258,7 @@ async def list_user_repos(
                 and authorized.comply(can_write_logs_to_repo(repo_read.id))
             ),
             readable_entities=list(
-                authorized.role_permissions.get_repo_readable_entities(repo_read.id)
-                or []
+                authorized.roles.get_repo_readable_entities(repo_read.id) or []
             ),
         )
 
@@ -300,9 +298,7 @@ async def list_user_repos2(
             ):
                 permissions.append(RepoPermission.LOG_READ)
             else:
-                entities = authorized.role_permissions.get_repo_readable_entities(
-                    repo_read.id
-                )
+                entities = authorized.roles.get_repo_readable_entities(repo_read.id)
                 if entities:
                     permissions.append(RepoPermission.LOG_READ_PARTIAL)
                     readable_entities = list(entities)

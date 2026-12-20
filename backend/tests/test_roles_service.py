@@ -7,6 +7,7 @@ from auditize.roles.models import RolesInput
 from auditize.roles.service import (
     authorize_no_higher_roles,
     authorize_roles_grant,
+    build_permissions,
     build_roles,
     build_roles_output,
     update_roles,
@@ -587,4 +588,118 @@ def test_authorize_roles_grant_normalized_roles():
         _build_roles_from_dict({"global_roles": ["log_reader"]}),
         _build_roles_from_dict(_repo_roles(REPO_1, "log_reader", "log_writer")),
         RolesInput.model_validate({"global_roles": ["log_reader"]}),
+    )
+
+
+def _test_roles_permissions_conversion(roles: dict, expected: list[str]):
+    assert build_permissions(_build_roles_from_dict(roles)).model_dump() == {
+        "global_permissions": expected
+    }
+
+
+def test_build_permissions_no_roles():
+    _test_roles_permissions_conversion({}, [])
+
+
+@pytest.mark.parametrize(
+    "role,expected",
+    [
+        (
+            "admin",
+            [
+                "apikey:read",
+                "apikey:write",
+                "log:read",
+                "log:write",
+                "repo:read",
+                "repo:write",
+                "user:read",
+                "user:write",
+            ],
+        ),
+        ("config_viewer", ["apikey:read", "repo:read", "user:read"]),
+        ("repo_manager", ["repo:read", "repo:write"]),
+        ("user_manager", ["user:read", "user:write"]),
+        ("apikey_manager", ["apikey:read", "apikey:write"]),
+        ("log_reader", ["log:read"]),
+        ("log_writer", ["log:write"]),
+    ],
+)
+def test_build_permissions_global_role(role: str, expected: list[str]):
+    _test_roles_permissions_conversion({"global_roles": [role]}, expected)
+
+
+def test_build_permissions_global_roles_combination():
+    _test_roles_permissions_conversion(
+        {"global_roles": ["config_viewer", "repo_manager", "log_writer"]},
+        ["apikey:read", "log:write", "repo:read", "repo:write", "user:read"],
+    )
+
+
+@pytest.mark.parametrize(
+    "repo_roles,expected",
+    [
+        ({"roles": ["log_reader"]}, ["log:read_partial"]),
+        (
+            {"roles": ["log_reader_partial"], "readable_entities": ["customer:1"]},
+            ["log:read_partial"],
+        ),
+        ({"roles": ["log_writer"]}, ["log:write_partial"]),
+        (
+            {"roles": ["log_reader", "log_writer"]},
+            ["log:read_partial", "log:write_partial"],
+        ),
+        (
+            {
+                "roles": ["log_reader_partial", "log_writer"],
+                "readable_entities": ["customer:1"],
+            },
+            ["log:read_partial", "log:write_partial"],
+        ),
+    ],
+)
+def test_build_permissions_repo_roles(repo_roles: dict, expected: list[str]):
+    _test_roles_permissions_conversion(
+        {"repo_roles": [{"repo_id": REPO_1, **repo_roles}]},
+        expected,
+    )
+
+
+def test_build_permissions_several_repos():
+    _test_roles_permissions_conversion(
+        {
+            "repo_roles": [
+                {"repo_id": REPO_1, "roles": ["log_reader"]},
+                {"repo_id": REPO_2, "roles": ["log_writer", "log_reader"]},
+                {
+                    "repo_id": REPO_3,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["customer:1"],
+                },
+            ]
+        },
+        ["log:read_partial", "log:write_partial"],
+    )
+
+
+def test_build_permissions_global_and_repo_roles():
+    _test_roles_permissions_conversion(
+        {
+            "global_roles": ["log_reader", "user_manager"],
+            "repo_roles": [{"repo_id": REPO_1, "roles": ["log_writer"]}],
+        },
+        ["log:read", "log:write_partial", "user:read", "user:write"],
+    )
+
+
+def test_build_permissions_global_role_supersedes_repo_roles():
+    # The normalization removes the repo roles included in the global roles,
+    # log:read and log:read_partial (or log:write and log:write_partial)
+    # therefore never coexist
+    _test_roles_permissions_conversion(
+        {
+            "global_roles": ["log_reader", "log_writer"],
+            "repo_roles": [{"repo_id": REPO_1, "roles": ["log_reader", "log_writer"]}],
+        },
+        ["log:read", "log:write"],
     )

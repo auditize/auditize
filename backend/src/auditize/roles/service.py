@@ -3,7 +3,9 @@ from uuid import UUID
 
 from auditize.exceptions import PermissionDenied
 from auditize.roles.models import (
+    GlobalPermission,
     GlobalRole,
+    Permissions,
     RepoRole,
     RepoRolesInput,
     RepoRolesOutput,
@@ -293,3 +295,41 @@ def authorize_no_higher_roles(roles: Roles, target_roles: Roles | RolesInput):
     if isinstance(target_roles, Roles):
         target_roles = _build_roles_input_from_roles(target_roles)
     _authorize_grants(roles, _flatten_roles(target_roles))
+
+
+_GLOBAL_ROLE_PERMISSIONS: dict[GlobalRole, set[GlobalPermission]] = {
+    GlobalRole.ADMIN: set(GlobalPermission)
+    - {GlobalPermission.LOG_READ_PARTIAL, GlobalPermission.LOG_WRITE_PARTIAL},
+    GlobalRole.CONFIG_VIEWER: {
+        GlobalPermission.REPO_READ,
+        GlobalPermission.USER_READ,
+        GlobalPermission.APIKEY_READ,
+    },
+    GlobalRole.REPO_MANAGER: {GlobalPermission.REPO_READ, GlobalPermission.REPO_WRITE},
+    GlobalRole.USER_MANAGER: {GlobalPermission.USER_READ, GlobalPermission.USER_WRITE},
+    GlobalRole.APIKEY_MANAGER: {
+        GlobalPermission.APIKEY_READ,
+        GlobalPermission.APIKEY_WRITE,
+    },
+    GlobalRole.LOG_READER: {GlobalPermission.LOG_READ},
+    GlobalRole.LOG_WRITER: {GlobalPermission.LOG_WRITE},
+}
+
+# A repo role gives the "partial" counterpart of the global log permission
+_REPO_ROLE_PERMISSIONS: dict[RepoRole, GlobalPermission] = {
+    RepoRole.LOG_READER: GlobalPermission.LOG_READ_PARTIAL,
+    RepoRole.LOG_READER_PARTIAL: GlobalPermission.LOG_READ_PARTIAL,
+    RepoRole.LOG_WRITER: GlobalPermission.LOG_WRITE_PARTIAL,
+}
+
+
+def build_permissions(roles: Roles) -> Permissions:
+    # NB: the roles are expected to be normalized (see normalize_roles), a global
+    # log role and its repo counterparts therefore never coexist (log:read and
+    # log:read_partial for instance)
+    permissions: set[GlobalPermission] = set()
+    for assignment in roles.global_roles:
+        permissions |= _GLOBAL_ROLE_PERMISSIONS[assignment.role]
+    for assignment in roles.repo_roles:
+        permissions.add(_REPO_ROLE_PERMISSIONS[assignment.role])
+    return Permissions(global_permissions=list(permissions))

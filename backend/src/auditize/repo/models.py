@@ -16,8 +16,8 @@ from auditize.api.models.page_pagination import (
     PagePaginationParams,
 )
 from auditize.api.models.search import PagePaginatedSearchParams
-from auditize.permissions2.models import RepoPermission
 from auditize.repo.sql_models import Repo, RepoStatus
+from auditize.roles.models import RepoPermission
 
 
 def _RepoLogI18nProfileIdField(**kwargs):  # noqa

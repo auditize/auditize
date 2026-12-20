@@ -163,9 +163,7 @@ async def get_log_action_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_action_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=params,
         action_category=params.category,
     )
@@ -189,9 +187,7 @@ async def get_log_action_categories(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_action_categories",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -214,9 +210,7 @@ async def get_log_actor_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_actor_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -239,9 +233,7 @@ async def get_log_actor_names(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_actor_names",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=params,
     )
 
@@ -264,9 +256,7 @@ async def get_log_actor_extra_fields(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_actor_extra_fields",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -291,9 +281,7 @@ async def get_log_actor_extra_field_values(
         repo_id=repo_id,
         field_name=field_name,
         get_data_func_name="get_actor_extra_enum_values",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -315,7 +303,7 @@ async def get_log_actor(
     service = await LogService.for_reading(session, repo_id)
     return await service.get_log_actor(
         actor_ref,
-        authorized.role_permissions.get_repo_readable_entities(repo_id),
+        authorized.roles.get_repo_readable_entities(repo_id),
     )
 
 
@@ -337,9 +325,7 @@ async def get_log_resource_names(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_resource_names",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=params,
     )
 
@@ -362,9 +348,7 @@ async def get_log_resource_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_resource_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -389,9 +373,7 @@ async def get_log_resource_extra_field_values(
         repo_id=repo_id,
         field_name=field_name,
         get_data_func_name="get_resource_extra_enum_values",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -414,9 +396,7 @@ async def get_log_resource_extra_fields(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_resource_extra_fields",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -438,7 +418,7 @@ async def get_log_resource(
     service = await LogService.for_reading(session, repo_id)
     return await service.get_log_resource(
         resource_ref,
-        authorized.role_permissions.get_repo_readable_entities(repo_id),
+        authorized.roles.get_repo_readable_entities(repo_id),
     )
 
 
@@ -460,9 +440,7 @@ async def get_log_tag_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_tag_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -485,9 +463,7 @@ async def get_log_tag_names(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_tag_names",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=params,
     )
 
@@ -509,7 +485,7 @@ async def get_log_tag(
     service = await LogService.for_reading(session, repo_id)
     return await service.get_log_tag(
         tag_ref,
-        authorized.role_permissions.get_repo_readable_entities(repo_id),
+        authorized.roles.get_repo_readable_entities(repo_id),
     )
 
 
@@ -531,9 +507,7 @@ async def get_log_source_fields(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_source_fields",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -558,9 +532,7 @@ async def get_log_source_field_values(
         repo_id=repo_id,
         field_name=field_name,
         get_data_func_name="get_source_enum_values",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -583,9 +555,7 @@ async def get_log_details_fields(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_details_fields",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -610,9 +580,7 @@ async def get_log_detail_field_values(
         repo_id=repo_id,
         field_name=field_name,
         get_data_func_name="get_details_enum_values",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         params=page_params,
     )
 
@@ -635,9 +603,7 @@ async def get_log_attachment_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_attachment_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -660,9 +626,7 @@ async def get_log_attachment_mime_types(
         session=session,
         repo_id=repo_id,
         get_data_func_name="get_log_attachment_mime_types",
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         page_params=page_params,
     )
 
@@ -696,9 +660,7 @@ async def get_log_entities(
     service = await LogService.for_reading(session, repo_id)
 
     entities, pagination = await service.get_log_entities(
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         limit=params.limit,
         pagination_cursor=params.cursor,
         **filter_args,
@@ -723,7 +685,7 @@ async def get_log_entity(
     service = await LogService.for_reading(session, repo_id)
     return await service.get_log_entity(
         entity_ref,
-        authorized.role_permissions.get_repo_readable_entities(repo_id),
+        authorized.roles.get_repo_readable_entities(repo_id),
     )
 
 
@@ -888,9 +850,7 @@ async def get_logs_as_csv(
     return StreamingResponse(
         stream_logs_as_csv(
             service,
-            authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-                repo_id
-            ),
+            authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
             search_params=LogSearchParams.model_validate(params.model_dump()),
             columns=columns,
             lang=get_request_lang(request),
@@ -926,9 +886,7 @@ async def get_logs_as_jsonl(
     return StreamingResponse(
         stream_logs_as_jsonl(
             service,
-            authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-                repo_id
-            ),
+            authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
             search_params=LogSearchParams.model_validate(params.model_dump()),
         ),
         media_type="text/plain",
@@ -954,9 +912,7 @@ async def get_log(
     service = await LogService.for_reading(session, repo_id)
     return await service.get_log(
         log_id,
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
     )
 
 
@@ -994,9 +950,7 @@ async def get_log_attachment(
     attachment = await service.get_log_attachment(
         log_id,
         attachment_idx,
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
     )
     return Response(
         content=attachment.data,
@@ -1022,9 +976,7 @@ async def get_logs(
     # FIXME: we must check that "until" is greater than "since"
     service = await LogService.for_reading(session, repo_id)
     logs, next_cursor = await service.get_logs(
-        authorized_entities=authorized.role_permissions.get_repo_readable_entities(
-            repo_id
-        ),
+        authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         search_params=LogSearchParams.model_validate(params.model_dump()),
         limit=params.limit,
         pagination_cursor=params.cursor,

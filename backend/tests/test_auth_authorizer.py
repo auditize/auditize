@@ -16,7 +16,6 @@ from auditize.auth.jwt import (
 from auditize.database.dbm import open_db_session
 from auditize.exceptions import AuthenticationFailure
 from auditize.permissions.models import PermissionsInput
-from auditize.permissions2.models import Permissions as RolePermissions
 from auditize.roles.assertions import (
     can_read_logs_from_repo,
     can_read_repo,
@@ -300,38 +299,36 @@ async def _authenticate_apikey(apikey: PreparedApikey):
         return await get_authenticated(session, request)
 
 
-async def test_role_permissions_apikey(apikey_builder: ApikeyBuilder):
-    apikey = await apikey_builder({"global_roles": ["config_viewer"]})
-    authenticated = await _authenticate_apikey(apikey)
-    assert authenticated.role_permissions == RolePermissions(
-        global_permissions=["apikey:read", "repo:read", "user:read"],
-        repo_permissions=[],
+async def test_roles_apikey(apikey_builder: ApikeyBuilder, repo: PreparedRepo):
+    apikey = await apikey_builder(
+        {"repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]}
     )
+    authenticated = await _authenticate_apikey(apikey)
+    assert authenticated.roles.get_repo_readable_entities(UUID(repo.id)) is None
 
 
-async def test_role_permissions_user(user_builder: UserBuilder, repo: PreparedRepo):
+async def test_roles_user(user_builder: UserBuilder, repo: PreparedRepo):
     user = await user_builder(
-        {"repo_roles": [{"repo_id": repo.id, "roles": ["log_writer"]}]}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
     async with HttpTestHelper.spawn() as client:
         session_token = await user.get_session_token(client)
     request = make_http_request(headers={"Cookie": f"session={session_token}"})
     async with open_db_session() as session:
         authenticated = await get_authenticated(session, request)
-    assert authenticated.role_permissions.model_dump() == {
-        "global_permissions": [],
-        "repo_permissions": [
-            {
-                "repo_id": UUID(repo.id),
-                "permissions": ["log:write"],
-                "readable_entities": None,
-            }
-        ],
-    }
+    assert authenticated.roles.get_repo_readable_entities(UUID(repo.id)) == {"entity_A"}
 
 
-async def test_role_permissions_access_token(apikey_builder: ApikeyBuilder):
-    # The access token permissions derive from the roles of the token,
+async def test_roles_access_token(apikey_builder: ApikeyBuilder):
+    # The access token authorizations derive from the roles of the token,
     # not from the roles of the API key
     apikey = await apikey_builder({"global_roles": ["admin"]})
     access_token, _ = generate_access_token(
@@ -342,11 +339,9 @@ async def test_role_permissions_access_token(apikey_builder: ApikeyBuilder):
     request = make_http_request(headers={"Authorization": f"Bearer aat-{access_token}"})
     async with open_db_session() as session:
         authenticated = await get_authenticated(session, request)
-    assert authenticated.role_permissions == RolePermissions(
-        global_permissions=["repo:read", "repo:write"], repo_permissions=[]
-    )
     assert authenticated.comply(can_write_repo())
     assert not authenticated.comply(can_read_logs_from_repo(UUID(int=0)))
+    assert authenticated.roles.get_repo_readable_entities(UUID(int=0)) == set()
 
 
 async def test_comply_relies_on_roles(apikey_builder: ApikeyBuilder):
