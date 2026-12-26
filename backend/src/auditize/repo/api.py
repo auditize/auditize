@@ -2,7 +2,7 @@ from enum import Enum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auditize.api.exception import error_responses
@@ -16,6 +16,11 @@ from auditize.auth.authorizer import (
 )
 from auditize.dependencies import get_db_session
 from auditize.i18n.lang import Lang
+from auditize.log.models import (
+    LogEntityListParams,
+    LogEntityListResponse,
+    LogEntityResponse,
+)
 from auditize.log.service import LogService
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.repo import service
@@ -332,6 +337,62 @@ async def list_user_repos2(
         )
 
     return repo_list
+
+
+@router.get(
+    "/users/me/repos/{repo_id}/entities",
+    summary="List repository entities (for role management)",
+    description=(
+        "Returns all the log entities of the repository.\n\n"
+        "Requires the `user:read` or `apikey:read` permission."
+    ),
+    operation_id="list_user_repo_entities",
+    tags=["user", "internal"],
+    response_model=LogEntityListResponse,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+async def list_user_repo_entities(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[
+        Authenticated,
+        Depends(RequireUser(permissions_or(can_read_user(), can_read_apikey()))),
+    ],
+    repo_id: UUID,
+    params: Annotated[LogEntityListParams, Query()],
+):
+    service = await LogService.for_config(session, repo_id)
+    entities, pagination = await service.get_log_entities(
+        authorized_entities=None,
+        limit=params.limit,
+        pagination_cursor=params.cursor,
+        parent_entity_ref=params.parent_entity_ref,
+    )
+    return LogEntityListResponse.build(entities, pagination)
+
+
+@router.get(
+    "/users/me/repos/{repo_id}/entities/{entity_ref}",
+    summary="Get repository entity (for role management)",
+    description=(
+        "Returns a log entity of the repository given its ref.\n\n"
+        "Requires the `user:read` or `apikey:read` permission."
+    ),
+    operation_id="get_user_repo_entity",
+    tags=["user", "internal"],
+    response_model=LogEntityResponse,
+    responses=error_responses(status.HTTP_404_NOT_FOUND),
+)
+async def get_user_repo_entity(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    _: Annotated[
+        Authenticated,
+        Depends(RequireUser(permissions_or(can_read_user(), can_read_apikey()))),
+    ],
+    repo_id: UUID,
+    entity_ref: Annotated[str, Path(description="Entity ref")],
+):
+    service = await LogService.for_config(session, repo_id)
+    return await service.get_log_entity(entity_ref, None)
 
 
 @router.delete(

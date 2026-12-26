@@ -29,7 +29,7 @@ from auditize.auth.authorizer import (
 )
 from auditize.config import get_config
 from auditize.dependencies import get_db_session
-from auditize.exceptions import PayloadTooLarge, ValidationError
+from auditize.exceptions import PayloadTooLarge
 from auditize.helpers.datetime import now
 from auditize.i18n import get_request_lang
 from auditize.log.csv import stream_logs_as_csv, validate_log_csv_columns
@@ -645,25 +645,13 @@ async def get_log_entities(
     repo_id: UUID,
     params: Annotated[LogEntityListParams, Query()],
 ):
-    if params.root and params.parent_entity_ref:
-        raise ValidationError(
-            "Parameters 'root' and 'parent_entity_ref' are mutually exclusive"
-        )
-
-    if params.root:
-        filter_args = {"parent_entity_ref": None}
-    elif params.parent_entity_ref:
-        filter_args = {"parent_entity_ref": params.parent_entity_ref}
-    else:
-        filter_args = {}
-
     service = await LogService.for_reading(session, repo_id)
 
     entities, pagination = await service.get_log_entities(
         authorized_entities=authorized.roles.get_repo_readable_entities(repo_id),
         limit=params.limit,
         pagination_cursor=params.cursor,
-        **filter_args,
+        parent_entity_ref=params.parent_entity_ref,
     )
     return LogEntityListResponse.build(entities, pagination)
 

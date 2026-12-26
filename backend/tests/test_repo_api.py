@@ -1322,6 +1322,331 @@ async def test_repo_list_user_repos2_as_apikey(apikey_builder: ApikeyBuilder):
         await client.assert_get_forbidden("/users/me/repos2")
 
 
+@pytest.mark.parametrize(
+    "global_role", ["user_manager", "apikey_manager", "config_viewer"]
+)
+async def test_repo_list_user_repo_entities(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+    global_role: str,
+):
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    user = await user_builder({"global_roles": [global_role]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities",
+            expected_json={
+                "items": [
+                    {
+                        "ref": "A",
+                        "name": "A",
+                        "parent_entity_ref": None,
+                        "has_children": True,
+                    },
+                    {
+                        "ref": "AA",
+                        "name": "AA",
+                        "parent_entity_ref": "A",
+                        "has_children": False,
+                    },
+                    {
+                        "ref": "B",
+                        "name": "B",
+                        "parent_entity_ref": None,
+                        "has_children": False,
+                    },
+                ],
+                "pagination": {"next_cursor": None},
+            },
+        )
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities",
+            params={"root": True},
+            expected_json={
+                "items": [
+                    {
+                        "ref": "A",
+                        "name": "A",
+                        "parent_entity_ref": None,
+                        "has_children": True,
+                    },
+                    {
+                        "ref": "B",
+                        "name": "B",
+                        "parent_entity_ref": None,
+                        "has_children": False,
+                    },
+                ],
+                "pagination": {"next_cursor": None},
+            },
+        )
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities",
+            params={"parent_entity_ref": "A"},
+            expected_json={
+                "items": [
+                    {
+                        "ref": "AA",
+                        "name": "AA",
+                        "parent_entity_ref": "A",
+                        "has_children": False,
+                    }
+                ],
+                "pagination": {"next_cursor": None},
+            },
+        )
+
+
+async def test_repo_list_user_repo_entities_not_restricted_by_user_entities(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+):
+    # The entities readable by the user on the repo do not restrict the
+    # returned entities
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    user = await user_builder(
+        {
+            "global_roles": ["user_manager"],
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["B"],
+                }
+            ],
+        }
+    )
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities",
+            params={"root": True},
+            expected_json={
+                "items": [
+                    {
+                        "ref": "A",
+                        "name": "A",
+                        "parent_entity_ref": None,
+                        "has_children": True,
+                    },
+                    {
+                        "ref": "B",
+                        "name": "B",
+                        "parent_entity_ref": None,
+                        "has_children": False,
+                    },
+                ],
+                "pagination": {"next_cursor": None},
+            },
+        )
+
+
+async def test_repo_list_user_repo_entities_disabled_repo(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+):
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    await repo.update_status(superadmin_client, "disabled")
+    user = await user_builder({"global_roles": ["user_manager"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities",
+            params={"root": True},
+            expected_json={
+                "items": [
+                    {
+                        "ref": "A",
+                        "name": "A",
+                        "parent_entity_ref": None,
+                        "has_children": True,
+                    },
+                    {
+                        "ref": "B",
+                        "name": "B",
+                        "parent_entity_ref": None,
+                        "has_children": False,
+                    },
+                ],
+                "pagination": {"next_cursor": None},
+            },
+        )
+
+
+async def test_repo_list_user_repo_entities_both_root_and_parent_entity_ref(
+    user_builder: UserBuilder, repo: PreparedRepo
+):
+    user = await user_builder({"global_roles": ["user_manager"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_bad_request(
+            f"/users/me/repos/{repo.id}/entities",
+            params={"root": True, "parent_entity_ref": "A"},
+        )
+
+
+async def test_repo_list_user_repo_entities_unknown_repo(user_builder: UserBuilder):
+    user = await user_builder({"global_roles": ["user_manager"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_not_found(f"/users/me/repos/{UNKNOWN_UUID}/entities")
+
+
+async def test_repo_list_user_repo_entities_forbidden(
+    user_builder: UserBuilder, repo: PreparedRepo
+):
+    user = await user_builder({"global_roles": ["log_reader"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_forbidden(f"/users/me/repos/{repo.id}/entities")
+
+
+async def test_repo_list_user_repo_entities_as_apikey(
+    apikey_builder: ApikeyBuilder, repo: PreparedRepo
+):
+    apikey = await apikey_builder({"global_roles": ["admin"]})
+    async with apikey.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_forbidden(f"/users/me/repos/{repo.id}/entities")
+
+
+async def test_repo_list_user_repo_entities_unauthorized(
+    anon_client: HttpTestHelper, repo: PreparedRepo
+):
+    await anon_client.assert_get_unauthorized(f"/users/me/repos/{repo.id}/entities")
+
+
+@pytest.mark.parametrize(
+    "global_role", ["user_manager", "apikey_manager", "config_viewer"]
+)
+async def test_repo_get_user_repo_entity(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+    global_role: str,
+):
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    user = await user_builder({"global_roles": [global_role]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities/A",
+            expected_json={
+                "ref": "A",
+                "name": "A",
+                "parent_entity_ref": None,
+                "has_children": True,
+            },
+        )
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities/AA",
+            expected_json={
+                "ref": "AA",
+                "name": "AA",
+                "parent_entity_ref": "A",
+                "has_children": False,
+            },
+        )
+
+
+async def test_repo_get_user_repo_entity_not_restricted_by_user_entities(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+):
+    # The entities readable by the user on the repo do not restrict the
+    # entities that can be fetched
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    user = await user_builder(
+        {
+            "global_roles": ["user_manager"],
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["B"],
+                }
+            ],
+        }
+    )
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities/AA",
+            expected_json={
+                "ref": "AA",
+                "name": "AA",
+                "parent_entity_ref": "A",
+                "has_children": False,
+            },
+        )
+
+
+async def test_repo_get_user_repo_entity_disabled_repo(
+    user_builder: UserBuilder,
+    superadmin_client: HttpTestHelper,
+    repo: PreparedRepo,
+):
+    await repo.create_log_with_entity_path(superadmin_client, ["A", "AA"])
+    await repo.create_log_with_entity_path(superadmin_client, ["B"])
+    await repo.update_status(superadmin_client, "disabled")
+    user = await user_builder({"global_roles": ["user_manager"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            f"/users/me/repos/{repo.id}/entities/A",
+            expected_json={
+                "ref": "A",
+                "name": "A",
+                "parent_entity_ref": None,
+                "has_children": True,
+            },
+        )
+
+
+async def test_repo_get_user_repo_entity_not_found(
+    user_builder: UserBuilder, repo: PreparedRepo
+):
+    user = await user_builder({"global_roles": ["user_manager"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_not_found(f"/users/me/repos/{repo.id}/entities/A")
+        await client.assert_get_not_found(f"/users/me/repos/{UNKNOWN_UUID}/entities/A")
+
+
+async def test_repo_get_user_repo_entity_forbidden(
+    user_builder: UserBuilder, repo: PreparedRepo
+):
+    user = await user_builder({"global_roles": ["log_reader"]})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_forbidden(f"/users/me/repos/{repo.id}/entities/A")
+
+
+async def test_repo_get_user_repo_entity_as_apikey(
+    apikey_builder: ApikeyBuilder, repo: PreparedRepo
+):
+    apikey = await apikey_builder({"global_roles": ["admin"]})
+    async with apikey.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_forbidden(f"/users/me/repos/{repo.id}/entities/A")
+
+
+async def test_repo_get_user_repo_entity_unauthorized(
+    anon_client: HttpTestHelper, repo: PreparedRepo
+):
+    await anon_client.assert_get_unauthorized(f"/users/me/repos/{repo.id}/entities/A")
+
+
 async def test_repo_delete(repo_write_client: HttpTestHelper, superadmin_client):
     resp = await repo_write_client.assert_post_created("/repos", json={"name": "repo"})
     repo_id = resp.json()["id"]
