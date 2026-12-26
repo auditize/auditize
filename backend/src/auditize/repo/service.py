@@ -151,7 +151,7 @@ async def _get_repos(
 
 
 async def get_repos(
-    session: AsyncSession, query: str, page: int, page_size: int
+    session: AsyncSession, query: str | None, page: int, page_size: int
 ) -> tuple[list[Repo], PagePaginationInfo]:
     return await _get_repos(
         session, Repo.name.ilike(f"%{query}%") if query else None, page, page_size

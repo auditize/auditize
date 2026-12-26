@@ -1240,6 +1240,75 @@ async def test_repo_list_user_repos2_global_role_without_filter(
         )
 
 
+@pytest.mark.parametrize(
+    "global_role", ["user_manager", "apikey_manager", "config_viewer"]
+)
+async def test_repo_list_user_repos2_as_user_or_apikey_reader_without_filter(
+    user_builder: UserBuilder, repo_builder: RepoBuilder, global_role: str
+):
+    # Users being able to read users or API keys get all the repos (whatever
+    # their status and the user permissions on them) when no permission
+    # filter is requested
+    repo_enabled = await repo_builder({"name": "repo_enabled"})
+    repo_readonly = await repo_builder({"name": "repo_readonly", "status": "readonly"})
+    repo_disabled = await repo_builder({"name": "repo_disabled", "status": "disabled"})
+    repo_with_role = await repo_builder({"name": "repo_with_role"})
+    user = await user_builder(
+        {
+            "global_roles": [global_role],
+            "repo_roles": [{"repo_id": repo_with_role.id, "roles": ["log_reader"]}],
+        }
+    )
+    no_permissions = {"permissions": [], "readable_entities": None}
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await _test_repo_list_user_repos2(
+            client,
+            {},
+            {
+                repo_enabled.id: no_permissions,
+                repo_readonly.id: no_permissions,
+                repo_disabled.id: no_permissions,
+                repo_with_role.id: {
+                    "permissions": ["log:read"],
+                    "readable_entities": None,
+                },
+            },
+        )
+
+
+@pytest.mark.parametrize(
+    "params", [{"has_read_permission": True}, {"has_write_permission": True}]
+)
+async def test_repo_list_user_repos2_as_user_or_apikey_reader_with_filter(
+    user_builder: UserBuilder, repo_builder: RepoBuilder, params: dict
+):
+    # With a permission filter, only the repos on which the user has the
+    # requested permissions are returned
+    await repo_builder({"name": "repo_without_role"})
+    repo_with_role = await repo_builder({"name": "repo_with_role"})
+    user = await user_builder(
+        {
+            "global_roles": ["user_manager", "apikey_manager"],
+            "repo_roles": [
+                {"repo_id": repo_with_role.id, "roles": ["log_reader", "log_writer"]}
+            ],
+        }
+    )
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await _test_repo_list_user_repos2(
+            client,
+            params,
+            {
+                repo_with_role.id: {
+                    "permissions": ["log:read", "log:write"],
+                    "readable_entities": None,
+                },
+            },
+        )
+
+
 async def test_repo_list_user_repos2_unauthorized(anon_client: HttpTestHelper):
     # /users/me/repos2 does not require any permission (as its job is to
     # return authorized repos for log access)

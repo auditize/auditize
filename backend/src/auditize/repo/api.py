@@ -36,13 +36,16 @@ from auditize.repo.models import (
     UserRepoPermissions2,
 )
 from auditize.roles.assertions import (
+    can_read_apikey,
     can_read_logs_from_all_repos,
     can_read_logs_from_repo,
     can_read_repo,
+    can_read_user,
     can_write_logs_to_all_repos,
     can_write_logs_to_repo,
     can_write_repo,
     permissions_and,
+    permissions_or,
 )
 from auditize.roles.models import RepoPermission, RepoRole
 from auditize.roles.service import build_repo_roles_grant
@@ -269,7 +272,16 @@ async def list_user_repos(
 # endpoint replaces the legacy one and loses its "2" suffix
 @router.get(
     "/users/me/repos2",
-    summary="List user accessible repositories (v2)",
+    summary="List user repositories (v2)",
+    description=(
+        "Returns:\n"
+        "- by default: the repositories on which the user has log permissions "
+        "(restricted to the requested permissions if `has_read_permission` "
+        "and/or `has_write_permission` are set)\n"
+        "- if the user has the `user:read` or `apikey:read` permission and no "
+        "permission filter is set: all repositories, whatever their status and "
+        "the user permissions on them"
+    ),
     operation_id="list_user_repos2",
     tags=["user", "internal"],
     response_model=UserRepoListResponse2,
@@ -279,14 +291,23 @@ async def list_user_repos2(
     authorized: Annotated[Authenticated, Depends(RequireUser())],
     params: Annotated[UserRepoListParams, Query()],
 ):
-    repos, page_info = await service.get_user_repos(
-        session,
-        user=authorized.user,
-        user_can_read=params.has_read_permission,
-        user_can_write=params.has_write_permission,
-        page=params.page,
-        page_size=params.page_size,
-    )
+    if (
+        not params.has_read_permission
+        and not params.has_write_permission
+        and authorized.comply(permissions_or(can_read_user(), can_read_apikey()))
+    ):
+        repos, page_info = await service.get_repos(
+            session, None, page=params.page, page_size=params.page_size
+        )
+    else:
+        repos, page_info = await service.get_user_repos(
+            session,
+            user=authorized.user,
+            user_can_read=params.has_read_permission,
+            user_can_write=params.has_write_permission,
+            page=params.page,
+            page_size=params.page_size,
+        )
 
     repo_list = UserRepoListResponse2.build(repos, page_info)
     for repo_read, repo in zip(repo_list.items, repos):
