@@ -3,11 +3,9 @@ import {
   Anchor,
   Box,
   Button,
-  ButtonProps,
   Checkbox,
   Group,
   Loader,
-  PopoverProps,
   RenderTreeNodePayload,
   ScrollArea,
   Space,
@@ -23,10 +21,43 @@ import { QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { PopoverForm } from "@/components/PopoverForm";
 import { iconSize } from "@/utils/ui";
 
-import { getAllLogEntities, getLogEntity, LogEntity } from "../api";
+import {
+  getAllAssignableLogEntities,
+  getAllReadableLogEntities,
+  getAssignableLogEntity,
+  getReadableLogEntity,
+  LogEntity,
+} from "../api";
+
+// Where the entities are loaded from (and the react-query keys they are
+// cached under)
+interface EntitySource {
+  entitiesQueryKey: string;
+  entityQueryKey: string;
+  getEntities: (
+    repoId: string,
+    parentEntityRef?: string | null,
+  ) => Promise<LogEntity[]>;
+  getEntity: (repoId: string, entityRef: string) => Promise<LogEntity>;
+}
+
+// The entities readable by the user (log browsing)
+const READABLE_LOG_ENTITY_SOURCE: EntitySource = {
+  entitiesQueryKey: "logEntities",
+  entityQueryKey: "logEntity",
+  getEntities: getAllReadableLogEntities,
+  getEntity: getReadableLogEntity,
+};
+
+// All the entities of the repository (role management)
+const ASSIGNABLE_LOG_ENTITY_SOURCE: EntitySource = {
+  entitiesQueryKey: "assignableLogEntities",
+  entityQueryKey: "assignableLogEntity",
+  getEntities: getAllAssignableLogEntities,
+  getEntity: getAssignableLogEntity,
+};
 
 function findNode(
   nodes: TreeNodeData[],
@@ -62,26 +93,31 @@ function hasAnyChildNodeChecked(node: TreeNodeData, checkNodeValues: string[]) {
 
 // Query key of the entities whose parent is parentEntityRef (or of the top
 // entities if parentEntityRef is not set)
-function logEntitiesQueryKey(repoId: string, parentEntityRef?: string | null) {
+function entitiesQueryKey(
+  source: EntitySource,
+  repoId: string,
+  parentEntityRef?: string | null,
+) {
   return parentEntityRef
-    ? ["logEntities", repoId, parentEntityRef]
-    : ["logEntities", repoId];
+    ? [source.entitiesQueryKey, repoId, parentEntityRef]
+    : [source.entitiesQueryKey, repoId];
 }
 
 // NB: the requests go through the query cache, so that the selected entities
 // are displayed without delay once they have been loaded
 async function getLogEntitySiblings(
   queryClient: QueryClient,
+  source: EntitySource,
   repoId: string,
   entityRef: string,
 ): Promise<LogEntity[]> {
   const entity = await queryClient.fetchQuery({
-    queryKey: ["logEntity", repoId, entityRef],
-    queryFn: () => getLogEntity(repoId, entityRef),
+    queryKey: [source.entityQueryKey, repoId, entityRef],
+    queryFn: () => source.getEntity(repoId, entityRef),
   });
   return queryClient.fetchQuery({
-    queryKey: logEntitiesQueryKey(repoId, entity.parentEntityRef),
-    queryFn: () => getAllLogEntities(repoId, entity.parentEntityRef),
+    queryKey: entitiesQueryKey(source, repoId, entity.parentEntityRef),
+    queryFn: () => source.getEntities(repoId, entity.parentEntityRef),
   });
 }
 
@@ -98,6 +134,7 @@ function logEntityToTreeNodeData(entity: LogEntity): TreeNodeData {
 // tree data (in place)
 async function completeTreeDataWithEntity(
   queryClient: QueryClient,
+  source: EntitySource,
   repoId: string,
   data: TreeNodeData[],
   entityRef: string,
@@ -107,6 +144,7 @@ async function completeTreeDataWithEntity(
   while (true) {
     const entitySiblings = await getLogEntitySiblings(
       queryClient,
+      source,
       repoId,
       lookedUpEntityRef,
     );
@@ -132,6 +170,7 @@ async function completeTreeDataWithEntity(
 // expiration), without letting them prevent the other entities from loading
 async function completeTreeData(
   queryClient: QueryClient,
+  source: EntitySource,
   repoId: string,
   data: TreeNodeData[],
   entityRefs: string[],
@@ -142,7 +181,13 @@ async function completeTreeData(
       continue;
     }
     try {
-      await completeTreeDataWithEntity(queryClient, repoId, data, entityRef);
+      await completeTreeDataWithEntity(
+        queryClient,
+        source,
+        repoId,
+        data,
+        entityRef,
+      );
     } catch {
       unresolvedEntityRefs.push(entityRef);
     }
@@ -151,19 +196,21 @@ async function completeTreeData(
 }
 
 function useLogEntityChildrenFetcher({
+  source,
   repoId,
   tree,
   node,
   expanded,
 }: {
+  source: EntitySource;
   repoId: string;
   tree: UseTreeReturnType;
   node: TreeNodeData;
   expanded: boolean;
 }): boolean {
   const query = useQuery({
-    queryKey: logEntitiesQueryKey(repoId, node.value),
-    queryFn: () => getAllLogEntities(repoId!, node.value),
+    queryKey: entitiesQueryKey(source, repoId, node.value),
+    queryFn: () => source.getEntities(repoId!, node.value),
     enabled: expanded && node.children?.length === 0,
   });
 
@@ -183,11 +230,15 @@ function useLogEntityChildrenFetcher({
   return query.isLoading;
 }
 
-function useLogEntitiesTreeData(repoId: string, entityRefs: string[]) {
+function useLogEntitiesTreeData(
+  source: EntitySource,
+  repoId: string,
+  entityRefs: string[],
+) {
   const queryClient = useQueryClient();
   const query = useQuery({
-    queryKey: logEntitiesQueryKey(repoId),
-    queryFn: () => getAllLogEntities(repoId),
+    queryKey: entitiesQueryKey(source, repoId),
+    queryFn: () => source.getEntities(repoId),
     enabled: !!repoId,
   });
   const [data, setData] = useState<TreeNodeData[]>([]);
@@ -220,6 +271,7 @@ function useLogEntitiesTreeData(repoId: string, entityRefs: string[]) {
     if (needsCompletion) {
       completeTreeData(
         queryClient,
+        source,
         repoId!,
         data,
         entityRefs.filter((ref) => !unresolvedEntityRefs.includes(ref)),
@@ -351,6 +403,7 @@ function ScrollableTree({
 }
 
 function TreeNode({
+  source,
   repoId,
   selectedNodeValue,
   onChange,
@@ -359,6 +412,7 @@ function TreeNode({
   elementProps,
   tree,
 }: {
+  source: EntitySource;
   repoId: string;
   selectedNodeValue: string | null;
   onChange: (value: string) => void;
@@ -368,6 +422,7 @@ function TreeNode({
   tree: UseTreeReturnType;
 }) {
   const loading = useLogEntityChildrenFetcher({
+    source,
     repoId,
     tree,
     node,
@@ -411,6 +466,7 @@ function TreeNode({
 }
 
 function CheckTreeNode({
+  source,
   repoId,
   entityRefs,
   onChange,
@@ -420,6 +476,7 @@ function CheckTreeNode({
   tree,
   readOnly = false,
 }: {
+  source: EntitySource;
   repoId: string;
   entityRefs: string[];
   onChange: (value: string[]) => void;
@@ -430,6 +487,7 @@ function CheckTreeNode({
   readOnly?: boolean;
 }) {
   const loading = useLogEntityChildrenFetcher({
+    source,
     repoId,
     tree,
     node,
@@ -485,7 +543,11 @@ export function EntitySelector({
   onChange: (value: string) => void;
 }) {
   const entityRefs = useMemo(() => (entityRef ? [entityRef] : []), [entityRef]);
-  const { data, loading } = useLogEntitiesTreeData(repoId!, entityRefs);
+  const { data, loading } = useLogEntitiesTreeData(
+    READABLE_LOG_ENTITY_SOURCE,
+    repoId!,
+    entityRefs,
+  );
   const tree = useTree({});
 
   return (
@@ -495,6 +557,7 @@ export function EntitySelector({
       tree={tree}
       renderNode={({ node, expanded, elementProps, tree }) => (
         <TreeNode
+          source={READABLE_LOG_ENTITY_SOURCE}
           repoId={repoId!}
           selectedNodeValue={entityRef}
           onChange={onChange}
@@ -515,6 +578,8 @@ interface MultiEntitySelectorProps {
   onChange: (entityRefs: string[]) => void;
 }
 
+// NB: only used for role management, hence all the entities of the
+// repository are proposed
 export function MultiEntitySelector({
   repoId,
   entityRefs,
@@ -529,7 +594,11 @@ export function MultiEntitySelector({
   withSelectedCount?: boolean;
   readOnly?: boolean;
 }) {
-  const { data, loading } = useLogEntitiesTreeData(repoId, entityRefs);
+  const { data, loading } = useLogEntitiesTreeData(
+    ASSIGNABLE_LOG_ENTITY_SOURCE,
+    repoId,
+    entityRefs,
+  );
   const tree = useTree({});
 
   return (
@@ -539,6 +608,7 @@ export function MultiEntitySelector({
       tree={tree}
       renderNode={({ node, expanded, elementProps, tree }) => (
         <CheckTreeNode
+          source={ASSIGNABLE_LOG_ENTITY_SOURCE}
           repoId={repoId}
           entityRefs={entityRefs}
           onChange={onChange}
@@ -555,37 +625,5 @@ export function MultiEntitySelector({
       selectedCount={withSelectedCount ? entityRefs.length : undefined}
       readOnly={readOnly}
     />
-  );
-}
-
-interface MultiEntitySelectorPickerProps extends MultiEntitySelectorProps {
-  disabled?: boolean;
-  buttonProps?: ButtonProps;
-  popoverProps?: PopoverProps;
-}
-
-export function MultiEntitySelectorPicker({
-  repoId,
-  entityRefs,
-  onChange,
-  disabled,
-  buttonProps,
-  popoverProps,
-}: MultiEntitySelectorPickerProps) {
-  const { t } = useTranslation();
-  return (
-    <PopoverForm
-      title={t("permission.entities")}
-      isFilled={entityRefs.length > 0}
-      disabled={disabled}
-      buttonProps={buttonProps}
-      popoverProps={popoverProps}
-    >
-      <MultiEntitySelector
-        repoId={repoId}
-        entityRefs={entityRefs}
-        onChange={onChange}
-      />
-    </PopoverForm>
   );
 }

@@ -12,6 +12,67 @@ import { GlobalRole, RepoRole, RepoRoles, Roles } from "./types";
 
 export type LockReason = { kind: "included" | "all"; via: GlobalRole };
 
+// Whether a role can be granted (or revoked) by a user having the grantor
+// roles (these rules mirror the ones of the API)
+export function canGrantGlobalRole(grantor: Roles, role: GlobalRole): boolean {
+  return (
+    grantor.globalRoles.includes("admin") || grantor.globalRoles.includes(role)
+  );
+}
+
+function hasRepoRole(grantor: Roles, repoId: string, role: RepoRole): boolean {
+  return grantor.repoRoles.some(
+    (repoRoles) =>
+      repoRoles.repoId === repoId && repoRoles.roles.includes(role),
+  );
+}
+
+export function canGrantRepoRole(
+  grantor: Roles,
+  repoId: string,
+  role: RepoRole,
+): boolean {
+  if (grantor.globalRoles.includes("admin")) {
+    return true;
+  }
+  // NB: the log_reader_partial role does not allow to grant any log reading role
+  const grantingRole = role === "log_writer" ? "log_writer" : "log_reader";
+  return (
+    grantor.globalRoles.includes(grantingRole) ||
+    hasRepoRole(grantor, repoId, grantingRole)
+  );
+}
+
+export function canGrantAnyRepoRole(grantor: Roles, repoId: string): boolean {
+  return (
+    canGrantRepoRole(grantor, repoId, "log_reader") ||
+    canGrantRepoRole(grantor, repoId, "log_writer")
+  );
+}
+
+// Whether the grantor can grant a role on at least one repository
+export function canGrantRepoRoles(grantor: Roles): boolean {
+  return (
+    grantor.globalRoles.some((role) =>
+      ["admin", "log_reader", "log_writer"].includes(role),
+    ) ||
+    grantor.repoRoles.some((repoRoles) =>
+      repoRoles.roles.some(
+        (role) => role === "log_reader" || role === "log_writer",
+      ),
+    )
+  );
+}
+
+export function canGrantAllRepoRoles(
+  grantor: Roles,
+  repoRoles: RepoRoles,
+): boolean {
+  return repoRoles.roles.every((role) =>
+    canGrantRepoRole(grantor, repoRoles.repoId, role),
+  );
+}
+
 export function emptyRoles(): Roles {
   return { globalRoles: [], repoRoles: [] };
 }

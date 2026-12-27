@@ -20,3 +20,20 @@ export interface Roles {
   globalRoles: GlobalRole[];
   repoRoles: RepoRoles[];
 }
+
+export type GlobalPermission =
+  | "repo:read"
+  | "repo:write"
+  | "user:read"
+  | "user:write"
+  | "apikey:read"
+  | "apikey:write"
+  | "log:read"
+  | "log:read_partial"
+  | "log:write"
+  | "log:write_partial";
+
+// The effective permissions of the authenticated user (as granted by its roles)
+export interface Permissions {
+  globalPermissions: GlobalPermission[];
+}

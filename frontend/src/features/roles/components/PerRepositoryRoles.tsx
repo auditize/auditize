@@ -1,11 +1,13 @@
 import {
   ActionIcon,
+  Box,
   Center,
   Group,
   Paper,
   Select,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
 import { IconFolder, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
@@ -15,6 +17,10 @@ import { useAssignableRepoListQuery } from "@/features/repo";
 
 import {
   addRepoRoles,
+  canGrantAllRepoRoles,
+  canGrantAnyRepoRole,
+  canGrantRepoRole,
+  canGrantRepoRoles,
   removeRepoRoles,
   repoRoleLockReason,
   setRepoLogReaderPartialRole,
@@ -22,7 +28,7 @@ import {
   setRepoRolesReadableEntities,
   toggleRepoRole,
 } from "../engine";
-import { useTemporaryHighlight } from "../hooks";
+import { useGrantorRoles, useTemporaryHighlight } from "../hooks";
 import { RepoRoles, Roles } from "../types";
 import { PerRepoLogReaderCard } from "./PerRepoLogReaderCard";
 import { RoleCard } from "./RoleCard";
@@ -31,31 +37,38 @@ const HIGHLIGHT_DURATION = 1500;
 
 function AddRepoSelect({
   repos,
+  disabled,
   onAdd,
 }: {
   repos: { id: string; name: string }[];
+  disabled: boolean;
   onAdd: (repoId: string) => void;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
 
   return (
-    <Select
-      placeholder={t("role.repo.add")}
-      leftSection={<IconPlus size={16} />}
-      searchable
-      value={null}
-      searchValue={search}
-      onSearchChange={setSearch}
-      data={repos.map((repo) => ({ value: repo.id, label: repo.name }))}
-      onChange={(repoId) => {
-        if (repoId) {
-          onAdd(repoId);
-          setSearch("");
-        }
-      }}
-      comboboxProps={{ shadow: "md" }}
-    />
+    <Tooltip label={t("role.repo.notGrantable")} withArrow disabled={!disabled}>
+      <Box>
+        <Select
+          placeholder={t("role.repo.add")}
+          disabled={disabled}
+          leftSection={<IconPlus size={16} />}
+          searchable
+          value={null}
+          searchValue={search}
+          onSearchChange={setSearch}
+          data={repos.map((repo) => ({ value: repo.id, label: repo.name }))}
+          onChange={(repoId) => {
+            if (repoId) {
+              onAdd(repoId);
+              setSearch("");
+            }
+          }}
+          comboboxProps={{ shadow: "md" }}
+        />
+      </Box>
+    </Tooltip>
   );
 }
 
@@ -63,11 +76,16 @@ function PerRepoRolesEntryHeader({
   repoName,
   onRemove,
   readOnly,
+  removable,
 }: {
   repoName: string;
   onRemove: () => void;
   readOnly: boolean;
+  // NB: only relevant when not read-only (the repository cannot be removed if
+  // it has roles that cannot be granted by the authenticated user)
+  removable: boolean;
 }) {
+  const { t } = useTranslation();
   return (
     <Group justify="space-between" wrap="nowrap" mb="sm">
       <Group gap="xs" wrap="nowrap">
@@ -75,9 +93,22 @@ function PerRepoRolesEntryHeader({
         <Text fw={600}>{repoName}</Text>
       </Group>
       {!readOnly && (
-        <ActionIcon variant="subtle" color="red" onClick={onRemove}>
-          <IconTrash size={16} />
-        </ActionIcon>
+        <Tooltip
+          label={t("role.repo.notRemovable")}
+          withArrow
+          disabled={removable}
+        >
+          <Box>
+            <ActionIcon
+              variant="subtle"
+              color="red"
+              onClick={onRemove}
+              disabled={!removable}
+            >
+              <IconTrash size={16} />
+            </ActionIcon>
+          </Box>
+        </Tooltip>
       )}
     </Group>
   );
@@ -87,6 +118,7 @@ function PerRepoRolesEntry({
   repoName,
   repoRoles,
   roles,
+  grantor,
   onChange,
   onRemove,
   highlighted,
@@ -95,6 +127,7 @@ function PerRepoRolesEntry({
   repoName: string;
   repoRoles: RepoRoles;
   roles: Roles;
+  grantor: Roles;
   onChange: (roles: Roles) => void;
   onRemove: () => void;
   highlighted: boolean;
@@ -102,6 +135,10 @@ function PerRepoRolesEntry({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const { repoId } = repoRoles;
+  // NB: the "not grantable" state is not shown when the whole editor is
+  // read-only
+  const notGrantable = (role: "log_reader" | "log_writer") =>
+    !readOnly && !canGrantRepoRole(grantor, repoId, role);
 
   useEffect(() => {
     if (highlighted) {
@@ -126,12 +163,14 @@ function PerRepoRolesEntry({
         repoName={repoName}
         onRemove={onRemove}
         readOnly={readOnly}
+        removable={canGrantAllRepoRoles(grantor, repoRoles)}
       />
       <Stack gap="xs">
         <PerRepoLogReaderCard
           repoRoles={repoRoles}
           lock={repoRoleLockReason(roles, "log_reader")}
           readOnly={readOnly}
+          notGrantable={notGrantable("log_reader")}
           onChange={(checked) =>
             onChange(setRepoLogReaderRole(roles, repoId, checked))
           }
@@ -150,6 +189,7 @@ function PerRepoRolesEntry({
           }
           lock={repoRoleLockReason(roles, "log_writer")}
           readOnly={readOnly}
+          notGrantable={notGrantable("log_writer")}
         />
       </Stack>
     </Paper>
@@ -170,6 +210,7 @@ export function PerRepositoryRoles({
     useTemporaryHighlight(HIGHLIGHT_DURATION);
   // NB: silent loading and error handling here
   const reposQuery = useAssignableRepoListQuery();
+  const grantor = useGrantorRoles();
   const repos = reposQuery.data ?? [];
   const repoNames = Object.fromEntries(
     repos.map((repo) => [repo.id, repo.name]),
@@ -183,7 +224,12 @@ export function PerRepositoryRoles({
       </Text>
       {!readOnly && (
         <AddRepoSelect
-          repos={repos.filter((repo) => !addedRepoIds.has(repo.id))}
+          repos={repos.filter(
+            (repo) =>
+              !addedRepoIds.has(repo.id) &&
+              canGrantAnyRepoRole(grantor, repo.id),
+          )}
+          disabled={!canGrantRepoRoles(grantor)}
           onAdd={(repoId) => {
             onChange(addRepoRoles(roles, repoId));
             highlightRepo(repoId);
@@ -203,6 +249,7 @@ export function PerRepositoryRoles({
             repoName={repoNames[repoRoles.repoId] ?? repoRoles.repoId}
             repoRoles={repoRoles}
             roles={roles}
+            grantor={grantor}
             onChange={onChange}
             onRemove={() => onChange(removeRepoRoles(roles, repoRoles.repoId))}
             highlighted={highlightedRepoId === repoRoles.repoId}

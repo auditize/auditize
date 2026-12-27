@@ -336,24 +336,13 @@ export default {
       },
     },
   },
-  permission: {
+  role: {
     tab: {
       general: "Général",
-      permissions: "Permissions",
       roles: "Rôles",
     },
-    read: "Lecture",
-    write: "Écriture",
-    superadmin: "Super administrateur (toutes les permissions)",
-    management: "Gestion",
-    repositories: "Dépôts",
-    users: "Utilisateurs",
-    apikeys: "Clés d'API",
-    logs: "Journaux",
-    allRepos: "Tous les dépôts",
-    entities: "Entités",
-  },
-  role: {
+    notGrantable:
+      "Vous ne disposez pas des rôles nécessaires pour attribuer ou retirer ce rôle.",
     section: {
       overall: "Général",
       administration: "Administration",
@@ -376,6 +365,10 @@ export default {
     },
     repo: {
       add: "Ajouter un dépôt…",
+      notGrantable:
+        "Vous ne disposez d'aucun rôle de journaux vous permettant d'attribuer des rôles sur les dépôts.",
+      notRemovable:
+        "Ce dépôt comporte des rôles que vous ne pouvez pas retirer.",
       empty: "Aucun rôle spécifique à un dépôt.",
     },
     lock: {
@@ -406,6 +399,7 @@ export default {
     },
     partial: {
       switch: "Lecture partielle",
+      entities: "Entités",
       required: "Sélectionnez au moins une entité",
       blockedAll:
         "Indisponible : le rôle Lecteur de journaux est déjà accordé sur tous les dépôts",

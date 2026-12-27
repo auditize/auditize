@@ -2,7 +2,7 @@ import { useDisclosure } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
-import { getAllLogEntities } from "@/features/log/api";
+import { getAllReadableLogEntities } from "@/features/log/api";
 import { EntitySelector } from "@/features/log/components/EntitySelector";
 import { LogSearchParams } from "@/features/log/LogSearchParams";
 import { FIXED_SEARCH_PARAM_NAMES } from "./SearchParamFields";
@@ -22,7 +22,7 @@ export function EntitySearchParamField({
   const { t } = useTranslation();
   const logEntitiesQuery = useQuery({
     queryKey: ["logEntities", searchParams.repoId],
-    queryFn: () => getAllLogEntities(searchParams.repoId),
+    queryFn: () => getAllReadableLogEntities(searchParams.repoId),
     enabled: !!searchParams.repoId,
   });
   const [opened, { toggle }] = useDisclosure(openedByDefault);

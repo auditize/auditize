@@ -1,5 +1,4 @@
 import { CurrentUserInfo } from "@/features/auth/api";
-import { Permissions } from "@/features/permissions";
 import { Roles } from "@/features/roles";
 import {
   PagePaginationInfo,
@@ -15,7 +14,6 @@ export interface UserCreation {
   lastName: string;
   email: string;
   lang: string;
-  permissions: Permissions;
   roles?: Roles;
 }
 
@@ -31,7 +29,6 @@ export type UserUpdate = {
   lastName?: string;
   email?: string;
   lang?: string;
-  permissions?: Permissions;
   roles?: Roles;
 };
 
@@ -70,5 +67,5 @@ export async function deleteUser(userId: string): Promise<void> {
 export async function updateUserMe(
   update: UserMeUpdate,
 ): Promise<CurrentUserInfo> {
-  return await reqPatch(`/users/me`, update);
+  return await reqPatch(`/users/me2`, update);
 }

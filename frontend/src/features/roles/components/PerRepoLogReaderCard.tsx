@@ -13,7 +13,7 @@ import { MultiEntitySelector } from "@/features/log";
 
 import { LockReason } from "../engine";
 import { RepoRoles } from "../types";
-import { LOCKED_CARD_BG, RoleCardBody } from "./RoleCard";
+import { INACTIVE_CARD_BG, RoleCardBody } from "./RoleCard";
 import { roleTooltipProps } from "./RoleTooltips";
 
 // Checkbox indicator width + gap, to align the entities band on the role name
@@ -23,12 +23,15 @@ function PartialReadingSwitch({
   checked,
   disabled,
   blockedReason,
+  notGrantable,
   onChange,
 }: {
   checked: boolean;
   disabled: boolean;
   // Explanation displayed in a tooltip when the switch is blocked
   blockedReason: string | null;
+  // The authenticated user cannot grant (nor revoke) the log reading roles
+  notGrantable: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -43,13 +46,21 @@ function PartialReadingSwitch({
     />
   );
 
-  return blockedReason ? (
-    <Tooltip {...roleTooltipProps} label={blockedReason}>
-      <Box>{partialSwitch}</Box>
-    </Tooltip>
-  ) : (
-    partialSwitch
-  );
+  if (blockedReason) {
+    return (
+      <Tooltip {...roleTooltipProps} label={blockedReason}>
+        <Box>{partialSwitch}</Box>
+      </Tooltip>
+    );
+  }
+  if (notGrantable) {
+    return (
+      <Tooltip label={t("role.notGrantable")} withArrow>
+        <Box>{partialSwitch}</Box>
+      </Tooltip>
+    );
+  }
+  return partialSwitch;
 }
 
 function ReadableEntitiesSelector({
@@ -73,7 +84,7 @@ function ReadableEntitiesSelector({
       style={{ borderTop: "1px solid var(--mantine-color-gray-3)" }}
     >
       <Input.Wrapper
-        label={t("permission.entities")}
+        label={t("role.partial.entities")}
         withAsterisk
         size="xs"
         error={entities.length === 0 ? t("role.partial.required") : null}
@@ -101,6 +112,7 @@ export function PerRepoLogReaderCard({
   repoRoles,
   lock,
   readOnly = false,
+  notGrantable = false,
   onChange,
   onPartialChange,
   onEntitiesChange,
@@ -108,6 +120,8 @@ export function PerRepoLogReaderCard({
   repoRoles: RepoRoles;
   lock: LockReason | null;
   readOnly?: boolean;
+  // The authenticated user cannot grant (nor revoke) the log reading roles
+  notGrantable?: boolean;
   onChange: (checked: boolean) => void;
   onPartialChange: (partial: boolean) => void;
   onEntitiesChange: (entities: string[]) => void;
@@ -115,7 +129,7 @@ export function PerRepoLogReaderCard({
   const { t } = useTranslation();
   const partial = !lock && repoRoles.roles.includes("log_reader_partial");
   const checked = partial || repoRoles.roles.includes("log_reader");
-  const inactive = readOnly || !!lock;
+  const inactive = readOnly || !!lock || notGrantable;
 
   return (
     <Paper
@@ -123,7 +137,7 @@ export function PerRepoLogReaderCard({
       radius="md"
       style={{
         overflow: "hidden",
-        backgroundColor: lock ? LOCKED_CARD_BG : undefined,
+        backgroundColor: inactive ? INACTIVE_CARD_BG : undefined,
       }}
     >
       <Group
@@ -141,6 +155,8 @@ export function PerRepoLogReaderCard({
             roleId={partial ? "log_reader_partial" : "log_reader"}
             checked={checked}
             lock={lock}
+            readOnly={readOnly}
+            notGrantable={notGrantable}
           />
         </UnstyledButton>
         <PartialReadingSwitch
@@ -149,6 +165,7 @@ export function PerRepoLogReaderCard({
           blockedReason={
             lock?.kind === "all" ? t("role.partial.blockedAll") : null
           }
+          notGrantable={!lock && notGrantable}
           onChange={onPartialChange}
         />
       </Group>
@@ -157,7 +174,7 @@ export function PerRepoLogReaderCard({
           repoId={repoRoles.repoId}
           entities={repoRoles.readableEntities ?? []}
           onChange={onEntitiesChange}
-          readOnly={readOnly}
+          readOnly={readOnly || notGrantable}
         />
       )}
     </Paper>

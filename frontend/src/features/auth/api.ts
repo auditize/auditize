@@ -1,4 +1,4 @@
-import { ApplicablePermissions } from "@/features/permissions";
+import { Permissions, Roles } from "@/features/roles";
 import { reqGet, reqPost } from "@/utils/api";
 
 export type CurrentUserInfo = {
@@ -7,7 +7,8 @@ export type CurrentUserInfo = {
   lastName: string;
   email: string;
   lang: string;
-  permissions: ApplicablePermissions;
+  roles: Roles;
+  permissions: Permissions;
 };
 
 export async function logIn(
@@ -16,7 +17,7 @@ export async function logIn(
   lang?: string,
 ): Promise<CurrentUserInfo> {
   return await reqPost(
-    "/auth/user/login",
+    "/auth/user/login2",
     {
       email,
       password,
@@ -30,7 +31,7 @@ export async function logOut(): Promise<void> {
 }
 
 export async function getCurrentUserInfo(): Promise<CurrentUserInfo> {
-  return reqGet("/users/me");
+  return reqGet("/users/me2");
 }
 
 export async function forgotPassword(

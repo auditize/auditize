@@ -6,12 +6,10 @@ import { emptyRoles, hasIncompleteRepoRoles } from "./engine";
 import { Roles } from "./types";
 
 // State of the roles of a user or API key being edited.
-// NB: the API only allows admins to grant roles and the current user's roles
-// are not exposed yet, so we rely on the superadmin permission; other users
-// get a read-only view and the roles are not sent to the API.
+// NB: the roles that the authenticated user cannot grant are not editable (see
+// canGrantGlobalRole / canGrantRepoRole), the roles can therefore be sent to
+// the API as is.
 export function useRolesEditorState(opened: boolean) {
-  const { currentUser } = useAuthenticatedUser();
-  const canGrantRoles = !!currentUser.permissions.isSuperadmin;
   const [roles, setRoles] = useState<Roles>(() => emptyRoles());
   const [validationAttempt, setValidationAttempt] = useState(0);
 
@@ -25,18 +23,23 @@ export function useRolesEditorState(opened: boolean) {
   return {
     roles,
     setRoles,
-    canGrantRoles,
     validationAttempt,
     // Return false (and notify the roles editor) if the roles cannot be saved
     validateRoles: () => {
-      if (canGrantRoles && hasIncompleteRepoRoles(roles)) {
+      if (hasIncompleteRepoRoles(roles)) {
         setValidationAttempt((attempt) => attempt + 1);
         return false;
       }
       return true;
     },
-    rolesPayload: (): { roles?: Roles } => (canGrantRoles ? { roles } : {}),
   };
+}
+
+// The roles of the authenticated user, i.e. the roles they can grant (see
+// canGrantGlobalRole / canGrantRepoRole)
+export function useGrantorRoles(): Roles {
+  const { currentUser } = useAuthenticatedUser();
+  return currentUser.roles;
 }
 
 // Highlight an item for a given duration (in milliseconds)

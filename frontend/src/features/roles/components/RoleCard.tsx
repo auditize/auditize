@@ -10,39 +10,65 @@ import {
   useLockLabel,
 } from "./RoleTooltips";
 
-export const LOCKED_CARD_BG = "var(--mantine-color-gray-0)";
+export const INACTIVE_CARD_BG = "var(--mantine-color-gray-0)";
 
 // Content shared by the role cards: checkbox indicator on the left, then
-// the role name and description (or lock reason) stacked
+// the role name and description (or lock reason) stacked.
+// A locked role (i.e. included in another role) is displayed as checked
+// whether it can be granted or not, a role that cannot be granted (and is not
+// locked) is displayed with its actual state.
+// A role that cannot be changed (read-only, locked or not grantable) is always
+// displayed the same way (grayed out).
 export function RoleCardBody({
   roleId,
   checked,
   lock,
+  readOnly = false,
+  notGrantable = false,
 }: {
   roleId: RoleId;
   checked: boolean;
   lock: LockReason | null;
+  readOnly?: boolean;
+  notGrantable?: boolean;
 }) {
   const { t } = useTranslation();
   const lockLabel = useLockLabel();
   const name = t(`role.roles.${roleId}.name`);
+  const inactive = readOnly || !!lock || notGrantable;
+  // NB: the "not grantable" tooltip is only triggered by the checkbox and the
+  // role name (the description has its own tooltip), and not when the role is
+  // locked
+  const notGrantableTooltip = (element: React.ReactElement) => (
+    <Tooltip
+      label={t("role.notGrantable")}
+      withArrow
+      disabled={!notGrantable || !!lock}
+    >
+      {element}
+    </Tooltip>
+  );
 
   return (
     <Group
       wrap="nowrap"
       align="flex-start"
       gap="sm"
-      style={lock ? { opacity: 0.6 } : undefined}
+      style={inactive ? { opacity: 0.6 } : undefined}
     >
-      <Checkbox.Indicator
-        checked={checked || !!lock}
-        color={lock ? "gray" : undefined}
-        style={{ flexShrink: 0 }}
-      />
+      {notGrantableTooltip(
+        <Checkbox.Indicator
+          checked={checked || !!lock}
+          disabled={inactive}
+          style={{ flexShrink: 0 }}
+        />,
+      )}
       <Stack gap={2}>
-        <Text size="sm" fw={600} lh={1.3}>
-          {name}
-        </Text>
+        {notGrantableTooltip(
+          <Text size="sm" fw={600} lh={1.3} style={{ alignSelf: "flex-start" }}>
+            {name}
+          </Text>,
+        )}
         <Tooltip
           {...roleTooltipProps}
           label={
@@ -76,6 +102,7 @@ export function RoleCard({
   onChange,
   lock = null,
   readOnly = false,
+  notGrantable = false,
   highlightChecked = false,
 }: {
   roleId: RoleId;
@@ -83,9 +110,11 @@ export function RoleCard({
   onChange: (checked: boolean) => void;
   lock?: LockReason | null;
   readOnly?: boolean;
+  // The authenticated user cannot grant (nor revoke) this role
+  notGrantable?: boolean;
   highlightChecked?: boolean;
 }) {
-  const inactive = readOnly || !!lock;
+  const inactive = readOnly || !!lock || notGrantable;
   return (
     <Checkbox.Card
       checked={checked || !!lock}
@@ -94,15 +123,21 @@ export function RoleCard({
       p="sm"
       style={{
         cursor: inactive ? "default" : undefined,
-        backgroundColor: lock ? LOCKED_CARD_BG : undefined,
+        backgroundColor: inactive ? INACTIVE_CARD_BG : undefined,
         borderColor:
-          highlightChecked && checked && !lock
+          highlightChecked && checked && !inactive
             ? "var(--mantine-primary-color-filled)"
             : undefined,
       }}
     >
       <Box>
-        <RoleCardBody roleId={roleId} checked={checked} lock={lock} />
+        <RoleCardBody
+          roleId={roleId}
+          checked={checked}
+          lock={lock}
+          readOnly={readOnly}
+          notGrantable={notGrantable}
+        />
       </Box>
     </Checkbox.Card>
   );

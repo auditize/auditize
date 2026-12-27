@@ -332,24 +332,13 @@ export default {
       },
     },
   },
-  permission: {
+  role: {
     tab: {
       general: "General",
-      permissions: "Permissions",
       roles: "Roles",
     },
-    read: "Read",
-    write: "Write",
-    superadmin: "Superadmin (all permissions)",
-    management: "Management",
-    repositories: "Repositories",
-    users: "Users",
-    apikeys: "API Keys",
-    logs: "Logs",
-    allRepos: "All repositories",
-    entities: "Entities",
-  },
-  role: {
+    notGrantable:
+      "You do not have the roles required to grant or revoke this role.",
     section: {
       overall: "Overall",
       administration: "Administration",
@@ -371,6 +360,10 @@ export default {
     },
     repo: {
       add: "Add a repository…",
+      notGrantable:
+        "You do not have any log role allowing you to grant roles on repositories.",
+      notRemovable:
+        "This repository has roles that you are not allowed to revoke.",
       empty: "No repository-specific role.",
     },
     lock: {
@@ -401,6 +394,7 @@ export default {
     },
     partial: {
       switch: "Partial reading",
+      entities: "Entities",
       required: "Select at least one entity",
       blockedAll:
         "Not available: Log Reader is already granted on all repositories",

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
-import { useAuthenticatedUser } from "@/features/auth";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
 import { iconBesideText } from "@/utils/ui";
 
 import { getLogI18nProfiles, LogI18nProfile } from "../api";
@@ -17,7 +17,7 @@ import {
 export function LogI18nProfileManagement() {
   const { currentUser } = useAuthenticatedUser();
   const { t } = useTranslation();
-  const readOnly = currentUser.permissions.management.repos.write === false;
+  const readOnly = !hasPermission(currentUser, "repo:write");
   useDocumentTitle(t("logi18nprofile.list.title"));
 
   return (

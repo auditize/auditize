@@ -29,13 +29,15 @@ export interface Repo extends RepoCreation {
   };
 }
 
+export type RepoPermission = "log:read" | "log:read_partial" | "log:write";
+
 export interface UserRepo {
   id: string;
   name: string;
   permissions: {
-    read: boolean;
-    write: boolean;
-    readableEntities: string[];
+    permissions: RepoPermission[];
+    // Only relevant to the log:read_partial permission
+    readableEntities: string[] | null;
   };
 }
 
@@ -77,7 +79,7 @@ export async function getAllMyRepos({
   hasReadPermission?: boolean;
   hasWritePermission?: boolean;
 }): Promise<UserRepo[]> {
-  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos", {
+  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos2", {
     has_read_permission: hasReadPermission,
     has_write_permission: hasWritePermission,
   });

@@ -1,4 +1,3 @@
-import { Permissions } from "@/features/permissions";
 import { Roles } from "@/features/roles";
 import {
   PagePaginationInfo,
@@ -11,7 +10,6 @@ import {
 
 export interface ApikeyCreation {
   name: string;
-  permissions: Permissions;
   roles?: Roles;
 }
 
@@ -24,7 +22,6 @@ export interface Apikey extends ApikeyCreation {
 
 export type ApikeyUpdate = {
   name?: string;
-  permissions?: Permissions;
   roles?: Roles;
 };
 

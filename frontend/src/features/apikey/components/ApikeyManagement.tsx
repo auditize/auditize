@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
-import { useAuthenticatedUser } from "@/features/auth";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
 import { RoleSummary } from "@/features/roles";
 import { iconBesideText } from "@/utils/ui";
 
@@ -15,7 +15,7 @@ import { ApikeyCreation, ApikeyEdition } from "./ApikeyEditor";
 export function ApikeysManagement() {
   const { t } = useTranslation();
   const { currentUser } = useAuthenticatedUser();
-  const readOnly = currentUser.permissions.management.apikeys.write === false;
+  const readOnly = !hasPermission(currentUser, "apikey:write");
   useDocumentTitle(t("apikey.list.title"));
 
   return (

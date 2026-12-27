@@ -13,10 +13,12 @@ import { useEffect, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 
 import {
+  canGrantGlobalRole,
   globalRoleLockReason,
   hasIncompleteRepoRoles,
   toggleGlobalRole,
 } from "../engine";
+import { useGrantorRoles } from "../hooks";
 import { GlobalRole, Roles } from "../types";
 import { PerRepositoryRoles } from "./PerRepositoryRoles";
 import { RoleCard } from "./RoleCard";
@@ -34,11 +36,13 @@ function SectionTitle({ children }: { children: React.ReactNode }) {
 function GlobalRoleCard({
   roleId,
   roles,
+  grantor,
   onToggle,
   readOnly,
 }: {
   roleId: GlobalRole;
   roles: Roles;
+  grantor: Roles;
   onToggle: (role: GlobalRole, checked: boolean) => void;
   readOnly: boolean;
 }) {
@@ -49,6 +53,9 @@ function GlobalRoleCard({
       onChange={(checked) => onToggle(roleId, checked)}
       lock={globalRoleLockReason(roles, roleId)}
       readOnly={readOnly}
+      // NB: the "not grantable" state is not shown when the whole editor is
+      // read-only
+      notGrantable={!readOnly && !canGrantGlobalRole(grantor, roleId)}
       highlightChecked={roleId === "admin"}
     />
   );
@@ -56,6 +63,7 @@ function GlobalRoleCard({
 
 type GlobalRoleSectionProps = {
   roles: Roles;
+  grantor: Roles;
   onToggle: (role: GlobalRole, checked: boolean) => void;
   readOnly: boolean;
 };
@@ -134,6 +142,7 @@ function LogsTabControl({
 
 function LogsRoles({
   roles,
+  grantor,
   onToggle,
   onChange,
   readOnly,
@@ -172,12 +181,14 @@ function LogsRoles({
             <GlobalRoleCard
               roleId="log_reader"
               roles={roles}
+              grantor={grantor}
               onToggle={onToggle}
               readOnly={readOnly}
             />
             <GlobalRoleCard
               roleId="log_writer"
               roles={roles}
+              grantor={grantor}
               onToggle={onToggle}
               readOnly={readOnly}
             />
@@ -230,7 +241,13 @@ export function RoleManagement({
 
   const handleGlobalToggle = (role: GlobalRole, checked: boolean) =>
     onChange(toggleGlobalRole(roles, role, checked));
-  const sectionProps = { roles, onToggle: handleGlobalToggle, readOnly };
+  const grantor = useGrantorRoles();
+  const sectionProps = {
+    roles,
+    grantor,
+    onToggle: handleGlobalToggle,
+    readOnly,
+  };
 
   return (
     <Stack gap="md">

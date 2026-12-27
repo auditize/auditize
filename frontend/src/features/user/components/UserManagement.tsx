@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
-import { useAuthenticatedUser } from "@/features/auth";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
 import { RoleSummary } from "@/features/roles";
 import { iconBesideText } from "@/utils/ui";
 
@@ -15,7 +15,7 @@ import { UserCreation, UserEdition } from "./UserEditor";
 export function UsersManagement() {
   const { currentUser } = useAuthenticatedUser();
   const { t } = useTranslation();
-  const readOnly = currentUser.permissions.management.users.write === false;
+  const readOnly = !hasPermission(currentUser, "user:write");
   useDocumentTitle(t("user.list.title"));
 
   return (
