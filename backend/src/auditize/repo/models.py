@@ -139,30 +139,6 @@ class RepoListResponse(PagePaginatedResponse[Repo, RepoWithStatsResponse]):
 
 
 class UserRepoPermissions(BaseModel):
-    read: bool = Field(
-        description="Whether authenticated can read logs on the repository"
-    )
-    write: bool = Field(
-        description="Whether authenticated can write logs into the repository"
-    )
-    readable_entities: list[str] = Field(
-        description=(
-            "The entities the authenticated can access on read, only relevant when "
-            "`read` is false (it is always empty when `read` is true, as all "
-            "entities are readable)."
-        ),
-    )
-
-
-class UserRepoResponse(_BaseRepoResponse):
-    permissions: UserRepoPermissions = Field(description="The repository permissions")
-
-
-# TODO: temporary model names: once the frontend is migrated to roles, these models
-# replace the legacy ones and lose their "2" suffix (as the endpoint using them)
-
-
-class UserRepoPermissions2(BaseModel):
     permissions: list[RepoPermission] = Field(
         description="The effective permissions of the authenticated on the repository "
         "(taking into account both global and repository permissions, and the "
@@ -184,8 +160,8 @@ class UserRepoPermissions2(BaseModel):
         return sorted(entities) if entities is not None else None
 
 
-class UserRepoResponse2(_BaseRepoResponse):
-    permissions: UserRepoPermissions2 = Field(description="The repository permissions")
+class UserRepoResponse(_BaseRepoResponse):
+    permissions: UserRepoPermissions = Field(description="The repository permissions")
 
 
 class UserRepoListParams(PagePaginationParams):
@@ -205,17 +181,5 @@ class UserRepoListResponse(PagePaginatedResponse[Repo, UserRepoResponse]):
         return UserRepoResponse(
             id=repo.id,
             name=repo.name,
-            permissions=UserRepoPermissions(
-                read=False, write=False, readable_entities=[]
-            ),
-        )
-
-
-class UserRepoListResponse2(PagePaginatedResponse[Repo, UserRepoResponse2]):
-    @classmethod
-    def build_item(cls, repo: Repo) -> UserRepoResponse2:
-        return UserRepoResponse2(
-            id=repo.id,
-            name=repo.name,
-            permissions=UserRepoPermissions2(permissions=[], readable_entities=None),
+            permissions=UserRepoPermissions(permissions=[], readable_entities=None),
         )

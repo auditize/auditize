@@ -3,7 +3,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import pytest
-from dirty_equals import AnyThing, Contains, IsStr
+from dirty_equals import Contains, IsStr
 from httpx import Response
 
 from auditize.database.dbm import open_db_session
@@ -522,8 +522,19 @@ async def test_user_password_reset_set_password_token_unknown(
     )
 
 
-async def test_get_user_me(user_builder: UserBuilder):
-    user = await user_builder({})
+async def test_get_user_me(user_builder: UserBuilder, repo: PreparedRepo):
+    user = await user_builder(
+        {
+            "global_roles": ["config_viewer", "log_writer"],
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity2", "entity1"],
+                }
+            ],
+        }
+    )
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_get(
@@ -535,7 +546,43 @@ async def test_get_user_me(user_builder: UserBuilder):
                 "last_name": user.data["last_name"],
                 "lang": "en",
                 "email": user.data["email"],
-                "permissions": AnyThing,
+                "roles": {
+                    "global_roles": ["config_viewer", "log_writer"],
+                    "repo_roles": [
+                        {
+                            "repo_id": repo.id,
+                            "roles": ["log_reader_partial"],
+                            "readable_entities": ["entity1", "entity2"],
+                        }
+                    ],
+                },
+                "permissions": {
+                    "global_permissions": [
+                        "apikey:read",
+                        "log:read_partial",
+                        "log:write",
+                        "repo:read",
+                        "user:read",
+                    ],
+                },
+            },
+        )
+
+
+async def test_get_user_me_without_roles(user_builder: UserBuilder):
+    user = await user_builder({})
+    async with user.client() as client:
+        client: HttpTestHelper  # make pycharm happy
+        await client.assert_get_ok(
+            "/users/me",
+            expected_json={
+                "id": user.id,
+                "first_name": user.data["first_name"],
+                "last_name": user.data["last_name"],
+                "lang": "en",
+                "email": user.data["email"],
+                "roles": {"global_roles": [], "repo_roles": []},
+                "permissions": {"global_permissions": []},
             },
         )
 
@@ -549,7 +596,7 @@ async def test_get_user_me_as_apikey(apikey_client: HttpTestHelper):
 
 
 async def test_update_user_me_lang(user_builder: UserBuilder):
-    user = await user_builder({})
+    user = await user_builder({"global_roles": ["log_reader"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_patch_ok(
@@ -563,7 +610,8 @@ async def test_update_user_me_lang(user_builder: UserBuilder):
                 "last_name": user.data["last_name"],
                 "lang": "fr",
                 "email": user.data["email"],
-                "permissions": AnyThing,
+                "roles": {"global_roles": ["log_reader"], "repo_roles": []},
+                "permissions": {"global_permissions": ["log:read"]},
             },
         )
 
@@ -603,12 +651,15 @@ async def test_update_user_me_forbidden_field(
     # Create user
     user = await user_builder({})
 
-    # Try to update forbidden field
+    # Try to update forbidden fields
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_patch_ok(
             "/users/me",
-            json={"first_name": "I cannot do this"},
+            json={
+                "first_name": "I cannot do this",
+                "roles": {"global_roles": ["admin"]},
+            },
         )
 
     # Ensure nothing changed
@@ -630,175 +681,6 @@ async def test_update_user_me_as_unauthorized(anon_client: HttpTestHelper):
 async def test_update_user_me_as_apikey(apikey_client: HttpTestHelper):
     await apikey_client.assert_patch_forbidden(
         "/users/me",
-        json={
-            "lang": "fr",
-        },
-    )
-
-
-# TODO: tests of the "2" endpoints: once the frontend is migrated to roles,
-# they replace the tests of the legacy endpoints and lose their "2" suffix
-
-
-async def test_get_user_me2(user_builder: UserBuilder, repo: PreparedRepo):
-    user = await user_builder(
-        {
-            "global_roles": ["config_viewer", "log_writer"],
-            "repo_roles": [
-                {
-                    "repo_id": repo.id,
-                    "roles": ["log_reader_partial"],
-                    "readable_entities": ["entity2", "entity1"],
-                }
-            ],
-        }
-    )
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_get(
-            "/users/me2",
-            expected_status_code=200,
-            expected_json={
-                "id": user.id,
-                "first_name": user.data["first_name"],
-                "last_name": user.data["last_name"],
-                "lang": "en",
-                "email": user.data["email"],
-                "roles": {
-                    "global_roles": ["config_viewer", "log_writer"],
-                    "repo_roles": [
-                        {
-                            "repo_id": repo.id,
-                            "roles": ["log_reader_partial"],
-                            "readable_entities": ["entity1", "entity2"],
-                        }
-                    ],
-                },
-                "permissions": {
-                    "global_permissions": [
-                        "apikey:read",
-                        "log:read_partial",
-                        "log:write",
-                        "repo:read",
-                        "user:read",
-                    ],
-                },
-            },
-        )
-
-
-async def test_get_user_me2_without_roles(user_builder: UserBuilder):
-    user = await user_builder({})
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_get_ok(
-            "/users/me2",
-            expected_json={
-                "id": user.id,
-                "first_name": user.data["first_name"],
-                "last_name": user.data["last_name"],
-                "lang": "en",
-                "email": user.data["email"],
-                "roles": {"global_roles": [], "repo_roles": []},
-                "permissions": {"global_permissions": []},
-            },
-        )
-
-
-async def test_get_user_me2_unauthorized(anon_client: HttpTestHelper):
-    await anon_client.assert_get_unauthorized("/users/me2")
-
-
-async def test_get_user_me2_as_apikey(apikey_client: HttpTestHelper):
-    await apikey_client.assert_get_forbidden("/users/me2")
-
-
-async def test_update_user_me2_lang(user_builder: UserBuilder):
-    user = await user_builder({"global_roles": ["log_reader"]})
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_patch_ok(
-            "/users/me2",
-            json={
-                "lang": "fr",
-            },
-            expected_json={
-                "id": user.id,
-                "first_name": user.data["first_name"],
-                "last_name": user.data["last_name"],
-                "lang": "fr",
-                "email": user.data["email"],
-                "roles": {"global_roles": ["log_reader"], "repo_roles": []},
-                "permissions": {"global_permissions": ["log:read"]},
-            },
-        )
-
-
-async def test_update_user_me2_password(
-    user_builder: UserBuilder, anon_client: HttpTestHelper, superadmin_client
-):
-    # Create user
-    user = await user_builder({})
-
-    # Update password
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_patch_ok(
-            "/users/me2",
-            json={
-                "password": "new_password",
-            },
-        )
-
-    # Make sure we don't have side effects in DB
-    await superadmin_client.assert_get_ok(
-        f"/users/{user.id}",
-        expected_json=user.expected_api_response({"authenticated_at": DATETIME_FORMAT}),
-    )
-
-    # Make sure the new password actually works
-    await anon_client.assert_post_ok(
-        "/auth/user/login2",
-        json={"email": user.email, "password": "new_password"},
-    )
-
-
-async def test_update_user_me2_forbidden_field(
-    user_builder: UserBuilder, superadmin_client: HttpTestHelper
-):
-    # Create user
-    user = await user_builder({})
-
-    # Try to update forbidden fields
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_patch_ok(
-            "/users/me2",
-            json={
-                "first_name": "I cannot do this",
-                "roles": {"global_roles": ["admin"]},
-            },
-        )
-
-    # Ensure nothing changed
-    await superadmin_client.assert_get_ok(
-        f"/users/{user.id}",
-        expected_json=user.expected_api_response({"authenticated_at": DATETIME_FORMAT}),
-    )
-
-
-async def test_update_user_me2_as_unauthorized(anon_client: HttpTestHelper):
-    await anon_client.assert_patch_unauthorized(
-        "/users/me2",
-        json={
-            "lang": "fr",
-        },
-    )
-
-
-async def test_update_user_me2_as_apikey(apikey_client: HttpTestHelper):
-    await apikey_client.assert_patch_forbidden(
-        "/users/me2",
         json={
             "lang": "fr",
         },

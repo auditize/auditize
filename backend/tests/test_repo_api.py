@@ -785,9 +785,8 @@ async def test_repo_list_user_repos_simple(
                         repo.expected_api_response(
                             {
                                 "permissions": {
-                                    "read": True,
-                                    "write": True,
-                                    "readable_entities": [],
+                                    "permissions": ["log:read", "log:write"],
+                                    "readable_entities": None,
                                 }
                             }
                         ),
@@ -844,230 +843,6 @@ async def test_repo_list_user_repos_with_permissions(
             {},
             {
                 repo_1.id: {
-                    "read": True,
-                    "write": True,
-                    "readable_entities": [],
-                },
-                repo_2.id: {
-                    "read": True,
-                    "write": True,
-                    "readable_entities": [],
-                },
-                repo_3.id: {
-                    "read": True,
-                    "write": True,
-                    "readable_entities": [],
-                },
-                repo_readonly.id: {
-                    "read": True,
-                    "write": False,
-                    "readable_entities": [],
-                },
-            },
-        )
-
-    # Test #2 with user having specific permissions on various repos
-    user = await user_builder(
-        {
-            "repo_roles": [
-                {"repo_id": repo_1.id, "roles": ["log_reader"]},
-                {"repo_id": repo_2.id, "roles": ["log_writer"]},
-                {
-                    "repo_id": repo_3.id,
-                    "roles": ["log_reader_partial", "log_writer"],
-                    "readable_entities": ["entity1"],
-                },
-                {"repo_id": repo_readonly.id, "roles": ["log_reader", "log_writer"]},
-                {"repo_id": repo_disabled.id, "roles": ["log_reader", "log_writer"]},
-            ]
-        }
-    )
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos(
-            client,
-            {},
-            {
-                repo_1.id: {
-                    "read": True,
-                    "write": False,
-                    "readable_entities": [],
-                },
-                repo_2.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": [],
-                },
-                repo_3.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": ["entity1"],
-                },
-                repo_readonly.id: {
-                    "read": True,
-                    "write": False,
-                    "readable_entities": [],
-                },
-            },
-        )
-        await _test_repo_list_user_repos(
-            client,
-            {"has_read_permission": True},
-            {
-                repo_1.id: {
-                    "read": True,
-                    "write": False,
-                    "readable_entities": [],
-                },
-                repo_3.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": ["entity1"],
-                },
-                repo_readonly.id: {
-                    "read": True,
-                    "write": False,
-                    "readable_entities": [],
-                },
-            },
-        )
-        await _test_repo_list_user_repos(
-            client,
-            {"has_write_permission": True},
-            {
-                repo_2.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": [],
-                },
-                repo_3.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": ["entity1"],
-                },
-            },
-        )
-        await _test_repo_list_user_repos(
-            client,
-            {"has_read_permission": True, "has_write_permission": True},
-            {
-                repo_3.id: {
-                    "read": False,
-                    "write": True,
-                    "readable_entities": ["entity1"],
-                }
-            },
-        )
-
-    # Test #3 with user having no log permissions (but can manage repos)
-    user = await user_builder({"global_roles": ["repo_manager"]})
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos(
-            client,
-            {},
-            {},  # no repo should be returned
-        )
-        await _test_repo_list_user_repos(
-            client,
-            {"has_read_permission": True},
-            {},  # no repo should be returned
-        )
-
-
-async def test_repo_list_user_repos_unauthorized(anon_client: HttpTestHelper):
-    # /users/me/repos does not require any permission (as its job is to
-    # return authorized repos for log access)
-    # but the user must be authenticated
-    await anon_client.assert_get_unauthorized("/users/me/repos")
-
-
-async def test_repo_list_user_repos_as_apikey(apikey_builder: ApikeyBuilder):
-    apikey = await apikey_builder({"global_roles": ["admin"]})
-    async with apikey.client() as client:
-        await client.assert_get_forbidden("/users/me/repos")
-
-
-# TODO: tests of the "2" endpoints: once the frontend is migrated to roles,
-# they replace the tests of the legacy endpoints and lose their "2" suffix
-
-
-async def test_repo_list_user_repos2_simple(
-    user_builder: UserBuilder, repo: PreparedRepo
-):
-    # some very basic test to ensure that the response is properly shaped
-    # we'll test the permissions in a separate test
-
-    user = await user_builder({"global_roles": ["admin"]})
-
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await client.assert_get_ok(
-            "/users/me/repos2",
-            expected_json={
-                "items": [
-                    strip_dict_keys(
-                        repo.expected_api_response(
-                            {
-                                "permissions": {
-                                    "permissions": ["log:read", "log:write"],
-                                    "readable_entities": None,
-                                }
-                            }
-                        ),
-                        "status",
-                        "created_at",
-                        "updated_at",
-                        "retention_period",
-                        "stats",
-                        "log_i18n_profile_id",
-                    )
-                ],
-                "pagination": {
-                    "page": 1,
-                    "page_size": 10,
-                    "total": 1,
-                    "total_pages": 1,
-                },
-            },
-        )
-
-
-async def _test_repo_list_user_repos2(
-    client: HttpTestHelper, params: dict, expected: dict[str, dict]
-):
-    resp = await client.assert_get_ok(
-        "/users/me/repos2",
-        params=params,
-    )
-    items = resp.json()["items"]
-    assert len(items) == len(expected)
-    for expected_repo, expected_repo_perms in expected.items():
-        ic(expected_repo, expected_repo_perms)
-        assert any(
-            repo["id"] == expected_repo and repo["permissions"] == expected_repo_perms
-            for repo in items
-        )
-
-
-async def test_repo_list_user_repos2_with_permissions(
-    user_builder: UserBuilder, repo_builder: RepoBuilder
-):
-    repo_1 = await repo_builder({"name": "repo_1"})
-    repo_2 = await repo_builder({"name": "repo_2"})
-    repo_3 = await repo_builder({"name": "repo_3"})
-    repo_readonly = await repo_builder({"name": "repo_readonly", "status": "readonly"})
-    repo_disabled = await repo_builder({"name": "repo_disabled", "status": "disabled"})
-
-    # Test #1 with user having read&write permissions on all repos
-    user = await user_builder({"global_roles": ["log_reader", "log_writer"]})
-    async with user.client() as client:
-        client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
-            client,
-            {},
-            {
-                repo_1.id: {
                     "permissions": ["log:read", "log:write"],
                     "readable_entities": None,
                 },
@@ -1104,7 +879,7 @@ async def test_repo_list_user_repos2_with_permissions(
     )
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {},
             {
@@ -1120,7 +895,7 @@ async def test_repo_list_user_repos2_with_permissions(
                 },
             },
         )
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {"has_read_permission": True},
             {
@@ -1135,7 +910,7 @@ async def test_repo_list_user_repos2_with_permissions(
                 },
             },
         )
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {"has_write_permission": True},
             {
@@ -1146,7 +921,7 @@ async def test_repo_list_user_repos2_with_permissions(
                 },
             },
         )
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {"has_read_permission": True, "has_write_permission": True},
             {
@@ -1161,12 +936,12 @@ async def test_repo_list_user_repos2_with_permissions(
     user = await user_builder({"global_roles": ["repo_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {},
             {},  # no repo should be returned
         )
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {"has_read_permission": True},
             {},  # no repo should be returned
@@ -1177,7 +952,7 @@ async def test_repo_list_user_repos2_with_permissions(
     "global_role,repo_role",
     [("log_reader", "log_writer"), ("log_writer", "log_reader")],
 )
-async def test_repo_list_user_repos2_read_and_write_from_global_and_repo_roles(
+async def test_repo_list_user_repos_read_and_write_from_global_and_repo_roles(
     user_builder: UserBuilder,
     repo_builder: RepoBuilder,
     global_role: str,
@@ -1195,7 +970,7 @@ async def test_repo_list_user_repos2_read_and_write_from_global_and_repo_roles(
     )
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {"has_read_permission": True, "has_write_permission": True},
             {
@@ -1211,7 +986,7 @@ async def test_repo_list_user_repos2_read_and_write_from_global_and_repo_roles(
     "global_role,expected_permissions",
     [("log_reader", ["log:read"]), ("log_writer", ["log:write"])],
 )
-async def test_repo_list_user_repos2_global_role_without_filter(
+async def test_repo_list_user_repos_global_role_without_filter(
     user_builder: UserBuilder,
     repo_builder: RepoBuilder,
     global_role: str,
@@ -1224,7 +999,7 @@ async def test_repo_list_user_repos2_global_role_without_filter(
     user = await user_builder({"global_roles": [global_role]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {},
             {
@@ -1243,7 +1018,7 @@ async def test_repo_list_user_repos2_global_role_without_filter(
 @pytest.mark.parametrize(
     "global_role", ["user_manager", "apikey_manager", "config_viewer"]
 )
-async def test_repo_list_user_repos2_as_user_or_apikey_reader_without_filter(
+async def test_repo_list_user_repos_as_user_or_apikey_reader_without_filter(
     user_builder: UserBuilder, repo_builder: RepoBuilder, global_role: str
 ):
     # Users being able to read users or API keys get all the repos (whatever
@@ -1262,7 +1037,7 @@ async def test_repo_list_user_repos2_as_user_or_apikey_reader_without_filter(
     no_permissions = {"permissions": [], "readable_entities": None}
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             {},
             {
@@ -1280,7 +1055,7 @@ async def test_repo_list_user_repos2_as_user_or_apikey_reader_without_filter(
 @pytest.mark.parametrize(
     "params", [{"has_read_permission": True}, {"has_write_permission": True}]
 )
-async def test_repo_list_user_repos2_as_user_or_apikey_reader_with_filter(
+async def test_repo_list_user_repos_as_user_or_apikey_reader_with_filter(
     user_builder: UserBuilder, repo_builder: RepoBuilder, params: dict
 ):
     # With a permission filter, only the repos on which the user has the
@@ -1297,7 +1072,7 @@ async def test_repo_list_user_repos2_as_user_or_apikey_reader_with_filter(
     )
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await _test_repo_list_user_repos2(
+        await _test_repo_list_user_repos(
             client,
             params,
             {
@@ -1309,17 +1084,17 @@ async def test_repo_list_user_repos2_as_user_or_apikey_reader_with_filter(
         )
 
 
-async def test_repo_list_user_repos2_unauthorized(anon_client: HttpTestHelper):
-    # /users/me/repos2 does not require any permission (as its job is to
+async def test_repo_list_user_repos_unauthorized(anon_client: HttpTestHelper):
+    # /users/me/repos does not require any permission (as its job is to
     # return authorized repos for log access)
     # but the user must be authenticated
-    await anon_client.assert_get_unauthorized("/users/me/repos2")
+    await anon_client.assert_get_unauthorized("/users/me/repos")
 
 
-async def test_repo_list_user_repos2_as_apikey(apikey_builder: ApikeyBuilder):
+async def test_repo_list_user_repos_as_apikey(apikey_builder: ApikeyBuilder):
     apikey = await apikey_builder({"global_roles": ["admin"]})
     async with apikey.client() as client:
-        await client.assert_get_forbidden("/users/me/repos2")
+        await client.assert_get_forbidden("/users/me/repos")
 
 
 @pytest.mark.parametrize(

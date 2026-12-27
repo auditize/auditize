@@ -36,9 +36,7 @@ from auditize.repo.models import (
     RepoWithStatsResponse,
     UserRepoListParams,
     UserRepoListResponse,
-    UserRepoListResponse2,
     UserRepoPermissions,
-    UserRepoPermissions2,
 )
 from auditize.roles.assertions import (
     can_read_apikey,
@@ -232,52 +230,7 @@ async def list_repos(
 
 @router.get(
     "/users/me/repos",
-    summary="List user accessible repositories",
-    description="Requires `repo:read` permission.",
-    operation_id="list_user_repos",
-    tags=["user", "internal"],
-    response_model=UserRepoListResponse,
-)
-async def list_user_repos(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    authorized: Annotated[Authenticated, Depends(RequireUser())],
-    params: Annotated[UserRepoListParams, Query()],
-):
-    repos, page_info = await service.get_user_repos(
-        session,
-        user=authorized.user,
-        user_can_read=params.has_read_permission,
-        user_can_write=params.has_write_permission,
-        page=params.page,
-        page_size=params.page_size,
-    )
-
-    repo_list = UserRepoListResponse.build(repos, page_info)
-    for repo_read, repo in zip(repo_list.items, repos):
-        repo_read.permissions = UserRepoPermissions(
-            read=(
-                repo.status in (RepoStatus.ENABLED, RepoStatus.READONLY)
-                and authorized.comply(
-                    can_read_logs_from_repo(repo_read.id, on_all_entities=True)
-                )
-            ),
-            write=(
-                repo.status == RepoStatus.ENABLED
-                and authorized.comply(can_write_logs_to_repo(repo_read.id))
-            ),
-            readable_entities=list(
-                authorized.roles.get_repo_readable_entities(repo_read.id) or []
-            ),
-        )
-
-    return repo_list
-
-
-# TODO: temporary endpoint name: once the frontend is migrated to roles, this
-# endpoint replaces the legacy one and loses its "2" suffix
-@router.get(
-    "/users/me/repos2",
-    summary="List user repositories (v2)",
+    summary="List user repositories",
     description=(
         "Returns:\n"
         "- by default: the repositories on which the user has log permissions "
@@ -287,11 +240,11 @@ async def list_user_repos(
         "permission filter is set: all repositories, whatever their status and "
         "the user permissions on them"
     ),
-    operation_id="list_user_repos2",
+    operation_id="list_user_repos",
     tags=["user", "internal"],
-    response_model=UserRepoListResponse2,
+    response_model=UserRepoListResponse,
 )
-async def list_user_repos2(
+async def list_user_repos(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     authorized: Annotated[Authenticated, Depends(RequireUser())],
     params: Annotated[UserRepoListParams, Query()],
@@ -314,7 +267,7 @@ async def list_user_repos2(
             page_size=params.page_size,
         )
 
-    repo_list = UserRepoListResponse2.build(repos, page_info)
+    repo_list = UserRepoListResponse.build(repos, page_info)
     for repo_read, repo in zip(repo_list.items, repos):
         permissions = []
         readable_entities = None
@@ -332,7 +285,7 @@ async def list_user_repos2(
             can_write_logs_to_repo(repo_read.id)
         ):
             permissions.append(RepoPermission.LOG_WRITE)
-        repo_read.permissions = UserRepoPermissions2(
+        repo_read.permissions = UserRepoPermissions(
             permissions=permissions, readable_entities=readable_entities
         )
 

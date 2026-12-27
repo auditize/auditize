@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from auditize.api.models.common import IdField
 from auditize.api.models.dates import (
@@ -12,14 +12,12 @@ from auditize.api.models.dates import (
 from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.i18n.lang import Lang
 from auditize.permissions.models import (
-    ApplicablePermissions,
     Permissions,
     PermissionsInput,
     PermissionsOutput,
 )
 from auditize.permissions.service import (
     build_permissions_output,
-    compute_applicable_permissions,
 )
 from auditize.roles.models import Permissions as Permissions2
 from auditize.roles.models import (
@@ -27,8 +25,7 @@ from auditize.roles.models import (
     RolesOutput,
     build_roles_input_description,
 )
-from auditize.roles.service import build_permissions as build_permissions2
-from auditize.roles.service import build_roles_output
+from auditize.roles.service import build_permissions, build_roles_output
 from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
 
@@ -190,27 +187,6 @@ class UserMeResponse(BaseModel):
     last_name: str = _UserLastNameField()
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
-    permissions: ApplicablePermissions = _UserPermissionsField()
-
-    model_config = ConfigDict(from_attributes=True)
-
-    @field_validator("permissions", mode="before")
-    def validate_permissions(cls, permissions: Permissions):
-        return compute_applicable_permissions(permissions)
-
-    @classmethod
-    def from_user(cls, user: User):
-        return cls.model_validate(user)
-
-
-# TODO: temporary model name: once the frontend is migrated to roles, this model
-# replaces the legacy one and loses its "2" suffix (as the endpoints using it)
-class UserMeResponse2(BaseModel):
-    id: UUID = _UserIdField()
-    first_name: str = _UserFirstNameField()
-    last_name: str = _UserLastNameField()
-    email: str = _UserEmailField()
-    lang: Lang = _UserLangField()
     roles: RolesOutput = _UserRolesField()
     permissions: Permissions2 = Field(
         description="The user effective permissions (as granted by the user roles)"
@@ -225,7 +201,7 @@ class UserMeResponse2(BaseModel):
             email=user.email,
             lang=user.lang,
             roles=build_roles_output(user.roles),
-            permissions=build_permissions2(user.roles),
+            permissions=build_permissions(user.roles),
         )
 
 

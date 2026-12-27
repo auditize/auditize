@@ -17,7 +17,6 @@ from auditize.user.models import (
     UserCreate,
     UserListResponse,
     UserMeResponse,
-    UserMeResponse2,
     UserMeUpdateRequest,
     UserPasswordResetInfoResponse,
     UserPasswordResetRequest,
@@ -96,29 +95,6 @@ async def update_user_me(
     return UserMeResponse.from_user(user)
 
 
-# TODO: temporary endpoint name: once the frontend is migrated to roles, this
-# endpoint replaces the legacy one and loses its "2" suffix
-@router.patch(
-    "/users/me2",
-    summary="Update authenticated user (v2)",
-    operation_id="update_user_me2",
-    tags=["user", "internal"],
-    status_code=status.HTTP_200_OK,
-    response_model=UserMeResponse2,
-    responses=error_responses(status.HTTP_400_BAD_REQUEST),
-)
-async def update_user_me2(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    authorized: Annotated[Authenticated, Depends(RequireUser())],
-    user_me_update: UserMeUpdateRequest,
-):
-    user_update = UserUpdate.model_validate(
-        user_me_update.model_dump(exclude_unset=True)
-    )
-    user = await service.update_user(session, authorized.user.id, user_update)
-    return UserMeResponse2.from_user(user)
-
-
 @router.patch(
     "/users/{user_id}",
     summary="Update user",
@@ -164,21 +140,6 @@ async def get_user_me(
     authorized: Annotated[Authenticated, Depends(RequireUser())],
 ):
     return UserMeResponse.from_user(authorized.user)
-
-
-# TODO: temporary endpoint name: once the frontend is migrated to roles, this
-# endpoint replaces the legacy one and loses its "2" suffix
-@router.get(
-    "/users/me2",
-    summary="Get authorized user (v2)",
-    operation_id="get_user_me2",
-    tags=["user", "internal"],
-    response_model=UserMeResponse2,
-)
-async def get_user_me2(
-    authorized: Annotated[Authenticated, Depends(RequireUser())],
-):
-    return UserMeResponse2.from_user(authorized.user)
 
 
 @router.get(

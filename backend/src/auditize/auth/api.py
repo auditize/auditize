@@ -25,7 +25,6 @@ from auditize.user import service
 from auditize.user.models import (
     UserAuthenticationRequest,
     UserMeResponse,
-    UserMeResponse2,
 )
 
 router = APIRouter()
@@ -61,40 +60,6 @@ async def login_user(
     )
 
     return UserMeResponse.from_user(user)
-
-
-# TODO: temporary endpoint name: once the frontend is migrated to roles, this
-# endpoint replaces the legacy one and loses its "2" suffix
-@router.post(
-    "/auth/user/login2",
-    summary="User login (v2)",
-    operation_id="user_login2",
-    tags=["auth", "internal"],
-    status_code=status.HTTP_200_OK,
-    response_model=UserMeResponse2,
-    responses=error_responses(
-        status.HTTP_400_BAD_REQUEST, status.HTTP_401_UNAUTHORIZED
-    ),
-)
-async def login_user2(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    request: UserAuthenticationRequest,
-    response: Response,
-):
-    config = get_config()
-    user = await service.authenticate_user(session, request.email, request.password)
-    token, expires_at = generate_session_token(user.email)
-
-    response.set_cookie(
-        "session",
-        token,
-        expires=expires_at,
-        httponly=True,
-        samesite="strict",
-        secure=config.cookie_secure,
-    )
-
-    return UserMeResponse2.from_user(user)
 
 
 @router.post(
