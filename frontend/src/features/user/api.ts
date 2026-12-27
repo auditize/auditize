@@ -67,5 +67,5 @@ export async function deleteUser(userId: string): Promise<void> {
 export async function updateUserMe(
   update: UserMeUpdate,
 ): Promise<CurrentUserInfo> {
-  return await reqPatch(`/users/me2`, update);
+  return await reqPatch(`/users/me`, update);
 }

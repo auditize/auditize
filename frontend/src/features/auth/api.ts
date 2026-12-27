@@ -17,7 +17,7 @@ export async function logIn(
   lang?: string,
 ): Promise<CurrentUserInfo> {
   return await reqPost(
-    "/auth/user/login2",
+    "/auth/user/login",
     {
       email,
       password,
@@ -31,7 +31,7 @@ export async function logOut(): Promise<void> {
 }
 
 export async function getCurrentUserInfo(): Promise<CurrentUserInfo> {
-  return reqGet("/users/me2");
+  return reqGet("/users/me");
 }
 
 export async function forgotPassword(
