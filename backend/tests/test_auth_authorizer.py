@@ -15,7 +15,6 @@ from auditize.auth.jwt import (
 )
 from auditize.database.dbm import open_db_session
 from auditize.exceptions import AuthenticationFailure
-from auditize.permissions.models import PermissionsInput
 from auditize.roles.assertions import (
     can_read_logs_from_repo,
     can_read_repo,
@@ -53,7 +52,6 @@ async def test_auth_access_token_without_explicit_entities(
     resp = await superadmin_client.assert_post_ok(
         "/auth/access-token",
         json={
-            "permissions": {},
             "roles": {"repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]},
         },
     )
@@ -72,7 +70,6 @@ async def test_auth_access_token_non_superadmin(
     resp = await log_rw_client.assert_post_ok(
         "/auth/access-token",
         json={
-            "permissions": {},
             "roles": {"repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]},
         },
     )
@@ -94,9 +91,7 @@ async def test_auth_access_token_bad_signature():
     apikey = await PreparedApikey.inject_into_db()
 
     # Prepare a valid JWT session token but sign with a different key
-    jwt_payload, _ = generate_access_token_payload(
-        UUID(apikey.id), PermissionsInput(), RolesInput()
-    )
+    jwt_payload, _ = generate_access_token_payload(UUID(apikey.id), RolesInput())
     jwt_token = jwt.encode(
         {"alg": "HS256"}, jwt_payload, jwk.import_key("agreatsigningkey", "oct")
     )
@@ -116,9 +111,7 @@ async def test_auth_access_token_expired():
         "auditize.auth.jwt.now",
         lambda: datetime.fromisoformat("2024-01-01T00:00:00Z"),
     ):
-        jwt_token, _ = generate_access_token(
-            UUID(apikey.id), PermissionsInput(), RolesInput()
-        )
+        jwt_token, _ = generate_access_token(UUID(apikey.id), RolesInput())
 
     request = make_http_request(headers={"Authorization": f"Bearer aat-{jwt_token}"})
 
@@ -217,7 +210,6 @@ async def test_auth_access_token_with_roles(repo: PreparedRepo):
     )
     access_token, _ = generate_access_token(
         UUID(apikey.id),
-        PermissionsInput(),
         RolesInput.model_validate(
             {
                 "global_roles": ["config_viewer"],
@@ -250,9 +242,7 @@ async def test_auth_access_token_with_roles(repo: PreparedRepo):
 
 async def test_auth_access_token_without_roles(apikey_builder: ApikeyBuilder):
     apikey = await apikey_builder({})
-    access_token, _ = generate_access_token(
-        UUID(apikey.id), PermissionsInput(), RolesInput()
-    )
+    access_token, _ = generate_access_token(UUID(apikey.id), RolesInput())
     request = make_http_request(headers={"Authorization": f"Bearer aat-{access_token}"})
     async with open_db_session() as session:
         authenticated = await get_authenticated(session, request)
@@ -267,7 +257,6 @@ async def test_auth_access_control_downgraded_apikey_roles():
     )
     access_token, _ = generate_access_token(
         UUID(apikey.id),
-        PermissionsInput(),
         RolesInput(global_roles=["config_viewer"]),
     )
     request = make_http_request(headers={"Authorization": f"Bearer aat-{access_token}"})
@@ -333,7 +322,6 @@ async def test_roles_access_token(apikey_builder: ApikeyBuilder):
     apikey = await apikey_builder({"global_roles": ["admin"]})
     access_token, _ = generate_access_token(
         UUID(apikey.id),
-        PermissionsInput(),
         RolesInput.model_validate({"global_roles": ["repo_manager"]}),
     )
     request = make_http_request(headers={"Authorization": f"Bearer aat-{access_token}"})

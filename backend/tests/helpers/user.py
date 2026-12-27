@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from typing import AsyncIterator
 from uuid import UUID, uuid4
 
-from dirty_equals import AnyThing, IsStr
+from dirty_equals import IsStr
 from httpx import Response
 
 from auditize.database.dbm import open_db_session
@@ -124,7 +124,6 @@ class PreparedUser:
             "created_at": DATETIME_FORMAT,
             "updated_at": DATETIME_FORMAT,
             "lang": "en",
-            "permissions": AnyThing,
             "roles": DEFAULT_ROLES,
             "authenticated_at": None,
             **(extra or {}),

@@ -7,7 +7,6 @@
     "cannot_grant_roles": "Impossible d'attribuer ou de retirer des rôles supérieurs aux vôtres",
     "unknown_repo_in_roles": "Un ou plusieurs dépôts des rôles n'existent pas",
     "log_i18n_profile_deletion_forbidden": "Impossible de supprimer le profil de traduction de journaux {profile_id} : le profil est utilisé par un ou plusieurs dépôts",
-    "cannot_delete_last_superadmin_user": "Impossible de supprimer le dernier utilisateur ayant le rôle superadmin",
     "invalid_password_reset_token": "Le jeton de réinitialisation du mot de passe est invalide ou a expiré",
     "constraint_violation": {
       "user": "Un utilisateur avec l'email {email!r} existe déjà",

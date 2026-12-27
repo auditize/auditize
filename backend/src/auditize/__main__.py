@@ -101,7 +101,9 @@ async def bootstrap_superadmin(email: str, first_name: str, last_name: str):
                     last_name=last_name,
                     email=email,
                     password_hash=hash_user_password(password),
-                    permissions=Permissions(is_superadmin=True),
+                    # NB: the legacy permissions are no longer used, but the database still requires
+                    # a permissions row
+                    permissions=Permissions(),
                     roles=build_roles(RolesInput(global_roles=[GlobalRole.ADMIN])),
                 ),
             )

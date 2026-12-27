@@ -7,7 +7,6 @@
     "cannot_grant_roles": "Cannot grant or revoke roles higher than your own",
     "unknown_repo_in_roles": "One or more repositories in the roles do not exist",
     "log_i18n_profile_deletion_forbidden": "Cannot delete log i18n profile {profile_id}: the profile is used by one or more repositories",
-    "cannot_delete_last_superadmin_user": "Cannot delete the last user with superadmin role",
     "invalid_password_reset_token": "The password reset token is invalid or has expired",
     "constraint_violation": {
       "user": "A user with the email {email!r} already exists",

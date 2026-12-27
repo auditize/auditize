@@ -16,8 +16,6 @@ from auditize.exceptions import (
     NotFoundError,
     PermissionDenied,
 )
-from auditize.permissions.service import authorize_grant, build_permissions
-from auditize.permissions.sql_models import Permissions
 from auditize.roles.assertions import (
     PermissionAssertion,
     can_read_logs_from_repo,
@@ -34,7 +32,6 @@ _BEARER_PREFIX = "Bearer "
 @dataclasses.dataclass
 class AccessToken:
     apikey: Apikey
-    permissions: Permissions
     roles: Roles
 
 
@@ -59,18 +56,6 @@ class Authenticated:
             name=f"Access token for API key {access_token.apikey.name!r}",
             access_token=access_token,
         )
-
-    @property
-    def permissions(self) -> Permissions:
-        if self.user:
-            return self.user.permissions
-        if self.apikey:
-            return self.apikey.permissions
-        if self.access_token:
-            return self.access_token.permissions
-        raise Exception(
-            "Authenticated is neither a user, an API key nor an access token"
-        )  # pragma: no cover
 
     @property
     def roles(self) -> Roles:
@@ -122,7 +107,7 @@ async def authenticate_access_token(
     session: AsyncSession, access_token: str
 ) -> Authenticated:
     jwt_token = access_token[len(ACCESS_TOKEN_PREFIX) :]
-    apikey_id, permissions, roles = get_access_token_data(jwt_token)
+    apikey_id, roles = get_access_token_data(jwt_token)
     try:
         apikey = await get_apikey(session, apikey_id)
     except NotFoundError:
@@ -130,15 +115,7 @@ async def authenticate_access_token(
             "Invalid API key corresponding to access token is no longer valid"
         )
 
-    # Make sure the permissions once granted do not exceed the ones of the original API key
-    try:
-        authorize_grant(apikey.permissions, permissions)
-    except PermissionDenied:
-        raise AuthenticationFailure(
-            "The access token has more permissions than the original API key"
-        )
-
-    # Same for the roles
+    # Make sure the roles once granted do not exceed the ones of the original API key
     try:
         authorize_no_higher_roles(apikey.roles, roles)
     except PermissionDenied:
@@ -149,7 +126,6 @@ async def authenticate_access_token(
     return Authenticated.from_access_token(
         AccessToken(
             apikey=apikey,
-            permissions=build_permissions(permissions),
             roles=build_roles(roles),
         )
     )

@@ -15,10 +15,7 @@ from auditize.database.sql.service import (
     save_sql_model,
 )
 from auditize.exceptions import ConstraintViolation, ValidationError
-from auditize.permissions.service import (
-    build_permissions,
-    update_permissions,
-)
+from auditize.permissions.sql_models import Permissions
 from auditize.roles.service import build_roles, update_roles
 
 
@@ -36,9 +33,6 @@ def _build_apikey_constraint_rules(
     apikey: ApikeyCreate | ApikeyUpdate,
 ) -> dict[str, Exception]:
     return {
-        "fk_permissions_repo_log_repo_id": ValidationError(
-            f"One or more repositories in the permissions do not exist"
-        ),
         "fk_roles_repo_repo_id": ValidationError(("error.unknown_repo_in_roles",)),
         "ix_apikey_name": ConstraintViolation(
             ("error.constraint_violation.apikey", {"name": apikey.name}),
@@ -51,7 +45,9 @@ async def create_apikey(
 ) -> tuple[Apikey, str]:
     apikey = Apikey(
         name=apikey_create.name,
-        permissions=build_permissions(apikey_create.permissions),
+        # NB: the legacy permissions are no longer used, but the database still requires
+        # a permissions row
+        permissions=Permissions(),
         roles=build_roles(apikey_create.roles),
     )
     key, key_hash = _generate_key()
@@ -69,9 +65,6 @@ async def update_apikey(
 
     if apikey_update.name:
         apikey.name = apikey_update.name
-
-    if apikey_update.permissions:
-        update_permissions(apikey.permissions, apikey_update.permissions)
 
     if apikey_update.roles:
         update_roles(apikey.roles, apikey_update.roles)

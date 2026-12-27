@@ -26,7 +26,6 @@ from auditize.i18n.lang import Lang
 from auditize.log.index import create_index, delete_index
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
-from auditize.permissions.models import Permissions
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
 from auditize.roles.assertions import (
@@ -241,18 +240,6 @@ async def get_repo_translation(
         )
     except NotFoundError:  # NB: this should not happen
         return LogLabels()
-
-
-async def ensure_repos_in_permissions_exist(
-    session: AsyncSession, permissions: Permissions
-):
-    for repo_id in permissions.logs.get_repos():
-        try:
-            await get_repo(session, repo_id)
-        except NotFoundError:
-            raise ValidationError(
-                f"Repository {repo_id} cannot be assigned in log permissions as it does not exist"
-            )
 
 
 async def get_all_repos(session: AsyncSession) -> list[Repo]:

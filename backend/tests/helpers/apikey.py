@@ -1,6 +1,6 @@
 import uuid
 
-from dirty_equals import AnyThing, IsStr
+from dirty_equals import IsStr
 
 from auditize.apikey.models import ApikeyCreate
 from auditize.apikey.service import create_apikey
@@ -58,7 +58,6 @@ class PreparedApikey:
     def build_expected_api_response(extra=None):
         return {
             "id": IsStr(),
-            "permissions": AnyThing,
             "roles": DEFAULT_ROLES,
             "created_at": DATETIME_FORMAT,
             "updated_at": DATETIME_FORMAT,

@@ -10,7 +10,6 @@ from auditize.auth.jwt import (
     get_access_token_data,
     get_user_email_from_session_token,
 )
-from auditize.permissions.models import PermissionsInput
 from auditize.roles.models import RolesInput
 
 
@@ -32,7 +31,6 @@ async def test_access_token():
 
     token, expires_at = generate_access_token(
         apikey_id,
-        PermissionsInput(),
         RolesInput.model_validate(
             {
                 # NB: log_reader is removed by the normalization (admin includes it)
@@ -43,7 +41,7 @@ async def test_access_token():
     ic(token, expires_at)
 
     assert expires_at.timestamp() > now
-    actual_apikey_id, _, actual_roles = get_access_token_data(token)
+    actual_apikey_id, actual_roles = get_access_token_data(token)
     assert actual_apikey_id == apikey_id
     assert actual_roles == RolesInput(global_roles=["admin"], repo_roles=[])
 
@@ -63,9 +61,9 @@ async def test_access_token_with_repo_roles():
         }
     )
 
-    token, _ = generate_access_token(apikey_id, PermissionsInput(), roles)
+    token, _ = generate_access_token(apikey_id, roles)
 
-    _, _, actual_roles = get_access_token_data(token)
+    _, actual_roles = get_access_token_data(token)
     assert actual_roles.global_roles == []
     assert len(actual_roles.repo_roles) == 1
     assert actual_roles.repo_roles[0].repo_id == repo_id

@@ -11,16 +11,8 @@ from auditize.api.models.dates import (
 )
 from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.i18n.lang import Lang
-from auditize.permissions.models import (
-    Permissions,
-    PermissionsInput,
-    PermissionsOutput,
-)
-from auditize.permissions.service import (
-    build_permissions_output,
-)
-from auditize.roles.models import Permissions as Permissions2
 from auditize.roles.models import (
+    Permissions,
     RolesInput,
     RolesOutput,
     build_roles_input_description,
@@ -82,13 +74,6 @@ def _UserIdField():  # noqa
     return IdField(description="User ID")
 
 
-def _UserPermissionsField(**kwargs):  # noqa
-    return Field(
-        description="The user permissions",
-        **kwargs,
-    )
-
-
 def _UserRolesField(description="The user roles", **kwargs):  # noqa
     return Field(description=description, **kwargs)
 
@@ -105,9 +90,6 @@ class UserCreate(BaseModel):
     last_name: str = _UserLastNameField()
     email: EmailStr = _UserEmailField()
     lang: Lang = _UserLangField(default=Lang.EN)
-    permissions: PermissionsInput = _UserPermissionsField(
-        default_factory=PermissionsInput
-    )
     roles: RolesInput = _UserRolesField(
         description=build_roles_input_description("The user roles"),
         default_factory=RolesInput,
@@ -122,7 +104,6 @@ class _UserUpdate(BaseModel):
     last_name: str = _UserLastNameField(default=None)
     email: str = _UserEmailField(default=None)
     lang: Lang = _UserLangField(default=None)
-    permissions: PermissionsInput = _UserPermissionsField(default=None)
     roles: RolesInput = _UserRolesField(
         description=build_roles_input_description("The user roles", update=True),
         default=None,
@@ -145,13 +126,8 @@ class UserResponse(BaseModel, HasDatetimeSerialization):
     last_name: str = _UserLastNameField()
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
-    permissions: PermissionsOutput = _UserPermissionsField()
     roles: RolesOutput = _UserRolesField()
     authenticated_at: datetime | None = _UserAuthenticatedAtField()
-
-    @field_validator("permissions", mode="before")
-    def validate_permissions(cls, permissions: Permissions):
-        return build_permissions_output(permissions)
 
     @field_validator("roles", mode="before")
     def validate_roles(cls, roles: Roles):
@@ -188,7 +164,7 @@ class UserMeResponse(BaseModel):
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
     roles: RolesOutput = _UserRolesField()
-    permissions: Permissions2 = Field(
+    permissions: Permissions = Field(
         description="The user effective permissions (as granted by the user roles)"
     )
 

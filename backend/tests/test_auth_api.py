@@ -123,7 +123,7 @@ async def test_access_token_without_roles(apikey_builder: ApikeyBuilder):
     async with apikey.client() as client:
         await client.assert_post_ok(
             "/auth/access-token",
-            json={"permissions": {}},
+            json={"roles": {}},
             expected_json={
                 "access_token": IsStr(),
                 "expires_at": DATETIME_FORMAT,
@@ -131,12 +131,18 @@ async def test_access_token_without_roles(apikey_builder: ApikeyBuilder):
         )
 
 
+async def test_access_token_missing_roles(apikey_builder: ApikeyBuilder):
+    apikey = await apikey_builder({})
+    async with apikey.client() as client:
+        await client.assert_post_bad_request("/auth/access-token", json={})
+
+
 async def test_access_token_as_user(user_builder: ApikeyBuilder):
     user = await user_builder({})
     async with user.client() as client:
         await client.assert_post_forbidden(
             "/auth/access-token",
-            json={"permissions": {}},
+            json={"roles": {}},
         )
 
 
@@ -150,7 +156,6 @@ async def test_access_token_authorized_roles(repo: PreparedRepo):
         resp = await client.assert_post_ok(
             "/auth/access-token",
             json={
-                "permissions": {},
                 "roles": {
                     "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]
                 },
@@ -176,7 +181,7 @@ async def test_access_token_unauthorized_roles(apikey_builder: ApikeyBuilder):
     async with apikey.client() as client:
         await client.assert_post_forbidden(
             "/auth/access-token",
-            json={"permissions": {}, "roles": {"global_roles": ["log_reader"]}},
+            json={"roles": {"global_roles": ["log_reader"]}},
         )
 
 
@@ -188,7 +193,6 @@ async def test_access_token_with_invalid_repo_id_in_roles():
         await client.assert_post_bad_request(
             "/auth/access-token",
             json={
-                "permissions": {},
                 "roles": {
                     "repo_roles": [{"repo_id": UNKNOWN_UUID, "roles": ["log_reader"]}]
                 },
