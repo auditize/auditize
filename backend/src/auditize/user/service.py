@@ -25,7 +25,6 @@ from auditize.exceptions import (
 )
 from auditize.helpers.datetime import now
 from auditize.helpers.email import send_email
-from auditize.permissions.sql_models import Permissions
 from auditize.roles.models import GlobalRole
 from auditize.roles.service import build_roles, update_roles
 from auditize.roles.sql_models import GlobalRoleAssignment, Roles
@@ -70,9 +69,6 @@ async def save_user(session: AsyncSession, user: User):
 
 async def create_user(session: AsyncSession, user_create: UserCreate) -> User:
     user = User(**user_create.model_dump(exclude={"roles"}))
-    # NB: the legacy permissions are no longer used, but the database still requires
-    # a permissions row
-    user.permissions = Permissions()
     user.roles = build_roles(user_create.roles)
     user.password_reset_token, user.password_reset_token_expires_at = (
         _generate_password_reset_token()
@@ -189,7 +185,6 @@ async def _forbid_last_admin_deletion(session: AsyncSession, user: User):
 async def delete_user(session: AsyncSession, user_id: UUID):
     user = await get_user(session, user_id)
     await _forbid_last_admin_deletion(session, user)
-    await session.delete(user.permissions)
     await session.delete(user.roles)
     await session.delete(user)
     await session.commit()

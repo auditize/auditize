@@ -15,7 +15,6 @@ from auditize.database.sql.service import (
     save_sql_model,
 )
 from auditize.exceptions import ConstraintViolation, ValidationError
-from auditize.permissions.sql_models import Permissions
 from auditize.roles.service import build_roles, update_roles
 
 
@@ -45,9 +44,6 @@ async def create_apikey(
 ) -> tuple[Apikey, str]:
     apikey = Apikey(
         name=apikey_create.name,
-        # NB: the legacy permissions are no longer used, but the database still requires
-        # a permissions row
-        permissions=Permissions(),
         roles=build_roles(apikey_create.roles),
     )
     key, key_hash = _generate_key()
@@ -112,7 +108,6 @@ async def get_apikeys(
 
 async def delete_apikey(session: AsyncSession, apikey_id: UUID):
     apikey = await get_apikey(session, apikey_id)
-    await session.delete(apikey.permissions)
     await session.delete(apikey.roles)
     await session.delete(apikey)
     await session.commit()

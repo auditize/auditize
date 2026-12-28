@@ -45,7 +45,6 @@ src/auditize/
   api/               shared API models (pagination, search), validation, error handling
   auth/              authentication (session cookie, API key, access token) and Require* dependencies
   roles/             role models, service and permission assertions (can_read_logs_from_repo, ...)
-  permissions/       SQL models of the legacy permissions (no longer used, to be removed)
   database/          DatabaseManager, SQL base models and helpers, Elasticsearch client, Alembic migrations
   log/               log API and service, Elasticsearch index mapping and reindex (index.py)
   repo/ user/ apikey/ log_filter/ log_i18n_profile/ info/   feature packages

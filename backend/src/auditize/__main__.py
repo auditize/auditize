@@ -29,7 +29,6 @@ from auditize.log.index import get_reindexable_repos, is_index_up_to_date, reind
 from auditize.log.service import LogService
 from auditize.log_analysis.agent import analyze_logs
 from auditize.openapi import get_customized_openapi_schema
-from auditize.permissions.sql_models import Permissions
 from auditize.repo.service import get_all_repos, get_repo
 from auditize.roles.models import GlobalRole, RolesInput
 from auditize.roles.service import build_roles
@@ -101,9 +100,6 @@ async def bootstrap_superadmin(email: str, first_name: str, last_name: str):
                     last_name=last_name,
                     email=email,
                     password_hash=hash_user_password(password),
-                    # NB: the legacy permissions are no longer used, but the database still requires
-                    # a permissions row
-                    permissions=Permissions(),
                     roles=build_roles(RolesInput(global_roles=[GlobalRole.ADMIN])),
                 ),
             )
