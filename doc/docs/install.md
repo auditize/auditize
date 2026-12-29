@@ -134,10 +134,10 @@ Then, create the database schema for PostgreSQL:
 docker exec -it auditize-web-1 auditize migrate-db
 ```
 
-In order to login on Auditize, you need to create a superadmin user. You can do this by running the following command:
+In order to login on Auditize, you need to create an admin user. You can do this by running the following command:
 
 ```bash
-docker exec -it auditize-web-1 auditize bootstrap-superadmin YOUR_EMAIL YOUR_FIRST_NAME YOUR_LAST_NAME
+docker exec -it auditize-web-1 auditize bootstrap-admin YOUR_EMAIL YOUR_FIRST_NAME YOUR_LAST_NAME
 ```
 
 Where:
@@ -145,9 +145,9 @@ Where:
 - `auditize-web-1` is the name of the web container to run the command from
 - `YOUR_EMAIL`, `YOUR_FIRST_NAME`, and `YOUR_LAST_NAME` must be replaced by your actual user information
 
-The command will prompt you for a password and then create the superadmin user.
+The command will prompt you for a password and then create the admin user.
 
-You can now access Auditize at `http://localhost:8000` and log in with the superadmin user you just created.
+You can now access Auditize at `http://localhost:8000` and log in with the admin user you just created.
 
 ### Using Gunicorn
 
@@ -245,13 +245,13 @@ Create the database schema for PostgreSQL:
 sudo AUDITIZE_CONFIG=/opt/auditize/env /opt/auditize/bin/auditize migrate-db
 ```
 
-Bootstrap the superadmin user:
+Bootstrap the admin user:
 
 ```bash
-sudo AUDITIZE_CONFIG=/opt/auditize/env /opt/auditize/bin/auditize bootstrap-superadmin YOUR_EMAIL YOUR_FIRST_NAME YOUR_LAST_NAME
+sudo AUDITIZE_CONFIG=/opt/auditize/env /opt/auditize/bin/auditize bootstrap-admin YOUR_EMAIL YOUR_FIRST_NAME YOUR_LAST_NAME
 ```
 
-The `auditize bootstrap-superadmin` command will prompt you for a password and then create the superadmin user.
+The `auditize bootstrap-admin` command will prompt you for a password and then create the admin user.
 
 !!! info
 
@@ -396,7 +396,7 @@ Restart Nginx:
 sudo systemctl restart nginx
 ```
 
-You can now access Auditize at `http://YOUR_SERVER_HOSTNAME` and log in with the superadmin user you created earlier.
+You can now access Auditize at `http://YOUR_SERVER_HOSTNAME` and log in with the admin user you created earlier.
 
 #### TLS
 

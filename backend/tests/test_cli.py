@@ -64,44 +64,40 @@ async def test_version(capsys):
     assert __version__ in capsys.readouterr().out
 
 
-async def test_bootstrap_superadmin(capsys):
+async def test_bootstrap_admin(capsys):
     with _mock_getpass("somegreatpassword", "somegreatpassword"):
-        await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"]
-        )
+        await async_main(["bootstrap-admin", "john.doe@example.net", "John", "Doe"])
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "somegreatpassword")
 
 
-async def test_bootstrap_superadmin_password_mismatch(capsys):
+async def test_bootstrap_admin_password_mismatch(capsys):
     with _mock_getpass("somegreatpassword", "incorrectconfirmation"):
         try:
             await async_main(
-                ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+                ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
             )
         except EOFError:
             pass
     assert "Passwords do not match, please try again." in capsys.readouterr().err
 
 
-async def test_bootstrap_superadmin_password_mismatch_retry_ok(capsys):
+async def test_bootstrap_admin_password_mismatch_retry_ok(capsys):
     with _mock_getpass(
         "somegreatpassword",
         "incorrectconfirmation",
         "somegreatpassword",
         "somegreatpassword",
     ):
-        await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"]
-        )
+        await async_main(["bootstrap-admin", "john.doe@example.net", "John", "Doe"])
 
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "somegreatpassword")
 
 
-async def test_bootstrap_superadmin_password_too_short(capsys):
+async def test_bootstrap_admin_password_too_short(capsys):
     with _mock_getpass("short"):
         try:
             await async_main(
-                ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+                ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
             )
         except EOFError:
             pass
@@ -111,10 +107,10 @@ async def test_bootstrap_superadmin_password_too_short(capsys):
     )
 
 
-async def test_bootstrap_superadmin_password_too_short_retry_ok(capsys):
+async def test_bootstrap_admin_password_too_short_retry_ok(capsys):
     with _mock_getpass("short", "longpassword", "longpassword"):
         await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+            ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
         )
 
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "longpassword")
