@@ -7,8 +7,8 @@ import { Roles } from "./types";
 
 // State of the roles of a user or API key being edited.
 // NB: the roles that the authenticated user cannot grant are not editable (see
-// canGrantGlobalRole / canGrantRepoRole), the roles can therefore be sent to
-// the API as is.
+// canGrantGlobalRole / RoleRepo.grantableRoles), the roles can therefore be sent
+// to the API as is.
 export function useRolesEditorState(opened: boolean) {
   const [roles, setRoles] = useState<Roles>(() => emptyRoles());
   const [validationAttempt, setValidationAttempt] = useState(0);
@@ -35,8 +35,8 @@ export function useRolesEditorState(opened: boolean) {
   };
 }
 
-// The roles of the authenticated user, i.e. the roles they can grant (see
-// canGrantGlobalRole / canGrantRepoRole)
+// The roles of the authenticated user, i.e. the global roles they can grant (see
+// canGrantGlobalRole)
 export function useGrantorRoles(): Roles {
   const { currentUser } = useAuthenticatedUser();
   return currentUser.roles;

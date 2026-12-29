@@ -29,16 +29,9 @@ export interface Repo extends RepoCreation {
   };
 }
 
-export type RepoPermission = "log:read" | "log:read_partial" | "log:write";
-
 export interface UserRepo {
   id: string;
   name: string;
-  permissions: {
-    permissions: RepoPermission[];
-    // Only relevant to the log:read_partial permission
-    readableEntities: string[] | null;
-  };
 }
 
 export type RepoUpdate = {
@@ -72,17 +65,9 @@ export async function getRepos(
   });
 }
 
-export async function getAllMyRepos({
-  hasReadPermission,
-  hasWritePermission,
-}: {
-  hasReadPermission?: boolean;
-  hasWritePermission?: boolean;
-}): Promise<UserRepo[]> {
-  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos", {
-    has_read_permission: hasReadPermission,
-    has_write_permission: hasWritePermission,
-  });
+// Get the repositories whose logs can be read by the authenticated user
+export async function getAllMyRepos(): Promise<UserRepo[]> {
+  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos");
 }
 
 export async function getRepo(repoId: string): Promise<Repo> {
@@ -104,19 +89,12 @@ export async function deleteRepo(repoId: string): Promise<void> {
   await reqDelete("/repos/" + repoId);
 }
 
-export function useAssignableRepoListQuery() {
-  return useQuery({
-    queryKey: ["repos", "available-for-permissions"],
-    queryFn: () => getAllMyRepos({}),
-  });
-}
-
 export function useLogRepoListQuery({
   enabled = true,
 }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["repos", "available-for-logs"],
-    queryFn: () => getAllMyRepos({ hasReadPermission: true }),
+    queryFn: () => getAllMyRepos(),
     enabled,
   });
 }

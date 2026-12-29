@@ -272,7 +272,7 @@ export async function getAllAssignableLogEntities(
   parentEntityRef?: string | null,
 ): Promise<LogEntity[]> {
   return getAllCursorPaginatedItems<LogEntity>(
-    `/users/me/repos/${repoId}/entities`,
+    `/roles/repos/${repoId}/entities`,
     parentEntityRef ? { parentEntityRef: parentEntityRef } : { root: true },
   );
 }
@@ -281,7 +281,7 @@ export async function getAssignableLogEntity(
   repoId: string,
   entityRef: string,
 ): Promise<LogEntity> {
-  return await reqGet(`/users/me/repos/${repoId}/entities/${entityRef}`);
+  return await reqGet(`/roles/repos/${repoId}/entities/${entityRef}`);
 }
 
 export async function getActor(

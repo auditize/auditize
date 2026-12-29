@@ -13,14 +13,9 @@ import { IconFolder, IconPlus, IconTrash } from "@tabler/icons-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
-import { useAssignableRepoListQuery } from "@/features/repo";
-
+import { useRoleRepoListQuery } from "../api";
 import {
   addRepoRoles,
-  canGrantAllRepoRoles,
-  canGrantAnyRepoRole,
-  canGrantRepoRole,
-  canGrantRepoRoles,
   removeRepoRoles,
   repoRoleLockReason,
   setRepoLogReaderPartialRole,
@@ -28,8 +23,8 @@ import {
   setRepoRolesReadableEntities,
   toggleRepoRole,
 } from "../engine";
-import { useGrantorRoles, useTemporaryHighlight } from "../hooks";
-import { RepoRoles, Roles } from "../types";
+import { useTemporaryHighlight } from "../hooks";
+import { RepoRole, RepoRoles, Roles } from "../types";
 import { PerRepoLogReaderCard } from "./PerRepoLogReaderCard";
 import { RoleCard } from "./RoleCard";
 
@@ -38,21 +33,28 @@ const HIGHLIGHT_DURATION = 1500;
 function AddRepoSelect({
   repos,
   disabled,
+  notGrantable,
   onAdd,
 }: {
   repos: { id: string; name: string }[];
   disabled: boolean;
+  // The authenticated user cannot grant roles on any repository
+  notGrantable: boolean;
   onAdd: (repoId: string) => void;
 }) {
   const { t } = useTranslation();
   const [search, setSearch] = useState("");
 
   return (
-    <Tooltip label={t("role.repo.notGrantable")} withArrow disabled={!disabled}>
+    <Tooltip
+      label={t("role.repo.notGrantable")}
+      withArrow
+      disabled={!notGrantable}
+    >
       <Box>
         <Select
           placeholder={t("role.repo.add")}
-          disabled={disabled}
+          disabled={disabled || notGrantable}
           leftSection={<IconPlus size={16} />}
           searchable
           value={null}
@@ -118,7 +120,7 @@ function PerRepoRolesEntry({
   repoName,
   repoRoles,
   roles,
-  grantor,
+  grantableRoles,
   onChange,
   onRemove,
   highlighted,
@@ -127,7 +129,7 @@ function PerRepoRolesEntry({
   repoName: string;
   repoRoles: RepoRoles;
   roles: Roles;
-  grantor: Roles;
+  grantableRoles: RepoRole[];
   onChange: (roles: Roles) => void;
   onRemove: () => void;
   highlighted: boolean;
@@ -138,7 +140,7 @@ function PerRepoRolesEntry({
   // NB: the "not grantable" state is not shown when the whole editor is
   // read-only
   const notGrantable = (role: "log_reader" | "log_writer") =>
-    !readOnly && !canGrantRepoRole(grantor, repoId, role);
+    !readOnly && !grantableRoles.includes(role);
 
   useEffect(() => {
     if (highlighted) {
@@ -163,7 +165,9 @@ function PerRepoRolesEntry({
         repoName={repoName}
         onRemove={onRemove}
         readOnly={readOnly}
-        removable={canGrantAllRepoRoles(grantor, repoRoles)}
+        removable={repoRoles.roles.every((role) =>
+          grantableRoles.includes(role),
+        )}
       />
       <Stack gap="xs">
         <PerRepoLogReaderCard
@@ -209,12 +213,10 @@ export function PerRepositoryRoles({
   const [highlightedRepoId, highlightRepo] =
     useTemporaryHighlight(HIGHLIGHT_DURATION);
   // NB: silent loading and error handling here
-  const reposQuery = useAssignableRepoListQuery();
-  const grantor = useGrantorRoles();
+  const reposQuery = useRoleRepoListQuery();
   const repos = reposQuery.data ?? [];
-  const repoNames = Object.fromEntries(
-    repos.map((repo) => [repo.id, repo.name]),
-  );
+  const reposById = new Map(repos.map((repo) => [repo.id, repo]));
+  const grantableRepos = repos.filter((repo) => repo.grantableRoles.length > 0);
   const addedRepoIds = new Set(roles.repoRoles.map((r) => r.repoId));
 
   return (
@@ -224,12 +226,9 @@ export function PerRepositoryRoles({
       </Text>
       {!readOnly && (
         <AddRepoSelect
-          repos={repos.filter(
-            (repo) =>
-              !addedRepoIds.has(repo.id) &&
-              canGrantAnyRepoRole(grantor, repo.id),
-          )}
-          disabled={!canGrantRepoRoles(grantor)}
+          repos={grantableRepos.filter((repo) => !addedRepoIds.has(repo.id))}
+          disabled={!reposQuery.data}
+          notGrantable={repos.length > 0 && grantableRepos.length === 0}
           onAdd={(repoId) => {
             onChange(addRepoRoles(roles, repoId));
             highlightRepo(repoId);
@@ -246,10 +245,12 @@ export function PerRepositoryRoles({
         roles.repoRoles.map((repoRoles) => (
           <PerRepoRolesEntry
             key={repoRoles.repoId}
-            repoName={repoNames[repoRoles.repoId] ?? repoRoles.repoId}
+            repoName={reposById.get(repoRoles.repoId)?.name ?? repoRoles.repoId}
             repoRoles={repoRoles}
             roles={roles}
-            grantor={grantor}
+            grantableRoles={
+              reposById.get(repoRoles.repoId)?.grantableRoles ?? []
+            }
             onChange={onChange}
             onRemove={() => onChange(removeRepoRoles(roles, repoRoles.repoId))}
             highlighted={highlightedRepoId === repoRoles.repoId}
