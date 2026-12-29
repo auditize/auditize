@@ -3,7 +3,7 @@ from enum import StrEnum
 from typing import Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from auditize.api.models.common import IdField
 from auditize.api.models.dates import (
@@ -11,13 +11,9 @@ from auditize.api.models.dates import (
     HasDatetimeSerialization,
     UpdatedAtField,
 )
-from auditize.api.models.page_pagination import (
-    PagePaginatedResponse,
-    PagePaginationParams,
-)
+from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.api.models.search import PagePaginatedSearchParams
 from auditize.repo.sql_models import Repo, RepoStatus
-from auditize.roles.models import RepoPermission
 
 
 def _RepoLogI18nProfileIdField(**kwargs):  # noqa
@@ -138,48 +134,11 @@ class RepoListResponse(PagePaginatedResponse[Repo, RepoWithStatsResponse]):
         return RepoWithStatsResponse.from_repo(repo)
 
 
-class UserRepoPermissions(BaseModel):
-    permissions: list[RepoPermission] = Field(
-        description="The effective permissions of the authenticated on the repository "
-        "(taking into account both global and repository permissions, and the "
-        "repository status)"
-    )
-    readable_entities: list[str] | None = Field(
-        description="Refs of the log entities readable with the `log:read_partial` "
-        "permission (only relevant to this permission)"
-    )
-
-    @field_validator("permissions")
-    def sort_permissions(
-        cls, permissions: list[RepoPermission]
-    ) -> list[RepoPermission]:
-        return sorted(permissions)
-
-    @field_validator("readable_entities")
-    def sort_readable_entities(cls, entities: list[str] | None) -> list[str] | None:
-        return sorted(entities) if entities is not None else None
-
-
 class UserRepoResponse(_BaseRepoResponse):
-    permissions: UserRepoPermissions = Field(description="The repository permissions")
-
-
-class UserRepoListParams(PagePaginationParams):
-    has_read_permission: bool = Field(
-        description="Set to true to filter repositories on which user can read logs",
-        default=False,
-    )
-    has_write_permission: bool = Field(
-        description="Set to true to filter repositories on which user can write logs",
-        default=False,
-    )
+    pass
 
 
 class UserRepoListResponse(PagePaginatedResponse[Repo, UserRepoResponse]):
     @classmethod
     def build_item(cls, repo: Repo) -> UserRepoResponse:
-        return UserRepoResponse(
-            id=repo.id,
-            name=repo.name,
-            permissions=UserRepoPermissions(permissions=[], readable_entities=None),
-        )
+        return UserRepoResponse(id=repo.id, name=repo.name)

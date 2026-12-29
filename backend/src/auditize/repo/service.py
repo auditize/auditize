@@ -1,5 +1,4 @@
-from collections import defaultdict
-from typing import Any, Sequence
+from typing import Any
 from uuid import UUID, uuid4
 
 import elasticsearch
@@ -28,10 +27,7 @@ from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
-from auditize.roles.assertions import (
-    can_read_logs_from_all_repos,
-    can_write_logs_to_all_repos,
-)
+from auditize.roles.assertions import can_read_logs_from_all_repos
 from auditize.roles.models import RepoRole
 from auditize.user.sql_models import User
 
@@ -157,57 +153,17 @@ async def get_repos(
     )
 
 
-def _get_authorized_repo_ids_for_user(
-    user: User, has_read_perm: bool, has_write_perm: bool
-) -> Sequence[UUID] | None:
-    can_read_all = can_read_logs_from_all_repos()(user.roles)
-    can_write_all = can_write_logs_to_all_repos()(user.roles)
-
-    def is_authorized(read: bool, write: bool) -> bool:
-        return (
-            (read or write)
-            and (read or not has_read_perm)
-            and (write or not has_write_perm)
-        )
-
-    # A repo without repo roles only gets the global roles: if these are enough,
-    # all repos are authorized
-    if is_authorized(can_read_all, can_write_all):
-        return None
-
-    repo_roles: defaultdict[UUID, set[RepoRole]] = defaultdict(set)
-    for assignment in user.roles.repo_roles:
-        repo_roles[assignment.repo_id].add(assignment.role)
-
-    return [
-        repo_id
-        for repo_id, roles_on_repo in repo_roles.items()
-        if is_authorized(
-            can_read_all
-            or RepoRole.LOG_READER in roles_on_repo
-            or RepoRole.LOG_READER_PARTIAL in roles_on_repo,
-            can_write_all or RepoRole.LOG_WRITER in roles_on_repo,
-        )
-    ]
-
-
-async def get_user_repos(
-    session: AsyncSession,
-    *,
-    user: User,
-    user_can_read: bool,
-    user_can_write: bool,
-    page: int,
-    page_size: int,
+async def get_user_readable_repos(
+    session: AsyncSession, *, user: User, page: int, page_size: int
 ) -> tuple[list[Repo], PagePaginationInfo]:
-    if user_can_write:
-        filter = Repo.status == RepoStatus.ENABLED
-    else:
-        filter = Repo.status.in_([RepoStatus.ENABLED, RepoStatus.READONLY])
-
-    repo_ids = _get_authorized_repo_ids_for_user(user, user_can_read, user_can_write)
-    if repo_ids is not None:
-        filter = and_(filter, Repo.id.in_(repo_ids))
+    filter = Repo.status.in_([RepoStatus.ENABLED, RepoStatus.READONLY])
+    if not can_read_logs_from_all_repos()(user.roles):
+        readable_repo_ids = {
+            assignment.repo_id
+            for assignment in user.roles.repo_roles
+            if assignment.role in (RepoRole.LOG_READER, RepoRole.LOG_READER_PARTIAL)
+        }
+        filter = and_(filter, Repo.id.in_(readable_repo_ids))
 
     return await _get_repos(session, filter, page, page_size)
 

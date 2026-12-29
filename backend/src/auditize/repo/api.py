@@ -2,10 +2,11 @@ from enum import Enum
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, status
+from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auditize.api.exception import error_responses
+from auditize.api.models.page_pagination import PagePaginationParams
 from auditize.apikey.models import ApikeyUpdate
 from auditize.apikey.service import update_apikey
 from auditize.auth.authorizer import (
@@ -16,11 +17,6 @@ from auditize.auth.authorizer import (
 )
 from auditize.dependencies import get_db_session
 from auditize.i18n.lang import Lang
-from auditize.log.models import (
-    LogEntityListParams,
-    LogEntityListResponse,
-    LogEntityResponse,
-)
 from auditize.log.service import LogService
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.repo import service
@@ -31,26 +27,18 @@ from auditize.repo.models import (
     RepoListResponse,
     RepoResponse,
     RepoStats,
-    RepoStatus,
     RepoUpdate,
     RepoWithStatsResponse,
-    UserRepoListParams,
     UserRepoListResponse,
-    UserRepoPermissions,
 )
 from auditize.roles.assertions import (
-    can_read_apikey,
     can_read_logs_from_all_repos,
-    can_read_logs_from_repo,
     can_read_repo,
-    can_read_user,
     can_write_logs_to_all_repos,
-    can_write_logs_to_repo,
     can_write_repo,
     permissions_and,
-    permissions_or,
 )
-from auditize.roles.models import RepoPermission, RepoRole
+from auditize.roles.models import RepoRole
 from auditize.roles.service import build_repo_roles_grant
 from auditize.user.models import UserUpdate
 from auditize.user.service import update_user
@@ -232,13 +220,8 @@ async def list_repos(
     "/users/me/repos",
     summary="List user repositories",
     description=(
-        "Returns:\n"
-        "- by default: the repositories on which the user has log permissions "
-        "(restricted to the requested permissions if `has_read_permission` "
-        "and/or `has_write_permission` are set)\n"
-        "- if the user has the `user:read` or `apikey:read` permission and no "
-        "permission filter is set: all repositories, whatever their status and "
-        "the user permissions on them"
+        "Returns the repositories whose logs can be read (even partially) by the "
+        "authenticated user. Disabled repositories are not returned."
     ),
     operation_id="list_user_repos",
     tags=["user", "internal"],
@@ -247,105 +230,12 @@ async def list_repos(
 async def list_user_repos(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     authorized: Annotated[Authenticated, Depends(RequireUser())],
-    params: Annotated[UserRepoListParams, Query()],
+    params: Annotated[PagePaginationParams, Query()],
 ):
-    if (
-        not params.has_read_permission
-        and not params.has_write_permission
-        and authorized.comply(permissions_or(can_read_user(), can_read_apikey()))
-    ):
-        repos, page_info = await service.get_repos(
-            session, None, page=params.page, page_size=params.page_size
-        )
-    else:
-        repos, page_info = await service.get_user_repos(
-            session,
-            user=authorized.user,
-            user_can_read=params.has_read_permission,
-            user_can_write=params.has_write_permission,
-            page=params.page,
-            page_size=params.page_size,
-        )
-
-    repo_list = UserRepoListResponse.build(repos, page_info)
-    for repo_read, repo in zip(repo_list.items, repos):
-        permissions = []
-        readable_entities = None
-        if repo.status in (RepoStatus.ENABLED, RepoStatus.READONLY):
-            if authorized.comply(
-                can_read_logs_from_repo(repo_read.id, on_all_entities=True)
-            ):
-                permissions.append(RepoPermission.LOG_READ)
-            else:
-                entities = authorized.roles.get_repo_readable_entities(repo_read.id)
-                if entities:
-                    permissions.append(RepoPermission.LOG_READ_PARTIAL)
-                    readable_entities = list(entities)
-        if repo.status == RepoStatus.ENABLED and authorized.comply(
-            can_write_logs_to_repo(repo_read.id)
-        ):
-            permissions.append(RepoPermission.LOG_WRITE)
-        repo_read.permissions = UserRepoPermissions(
-            permissions=permissions, readable_entities=readable_entities
-        )
-
-    return repo_list
-
-
-@router.get(
-    "/users/me/repos/{repo_id}/entities",
-    summary="List repository entities (for role management)",
-    description=(
-        "Returns all the log entities of the repository.\n\n"
-        "Requires the `user:read` or `apikey:read` permission."
-    ),
-    operation_id="list_user_repo_entities",
-    tags=["user", "internal"],
-    response_model=LogEntityListResponse,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
-)
-async def list_user_repo_entities(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    _: Annotated[
-        Authenticated,
-        Depends(RequireUser(permissions_or(can_read_user(), can_read_apikey()))),
-    ],
-    repo_id: UUID,
-    params: Annotated[LogEntityListParams, Query()],
-):
-    service = await LogService.for_config(session, repo_id)
-    entities, pagination = await service.get_log_entities(
-        authorized_entities=None,
-        limit=params.limit,
-        pagination_cursor=params.cursor,
-        parent_entity_ref=params.parent_entity_ref,
+    repos, page_info = await service.get_user_readable_repos(
+        session, user=authorized.user, page=params.page, page_size=params.page_size
     )
-    return LogEntityListResponse.build(entities, pagination)
-
-
-@router.get(
-    "/users/me/repos/{repo_id}/entities/{entity_ref}",
-    summary="Get repository entity (for role management)",
-    description=(
-        "Returns a log entity of the repository given its ref.\n\n"
-        "Requires the `user:read` or `apikey:read` permission."
-    ),
-    operation_id="get_user_repo_entity",
-    tags=["user", "internal"],
-    response_model=LogEntityResponse,
-    responses=error_responses(status.HTTP_404_NOT_FOUND),
-)
-async def get_user_repo_entity(
-    session: Annotated[AsyncSession, Depends(get_db_session)],
-    _: Annotated[
-        Authenticated,
-        Depends(RequireUser(permissions_or(can_read_user(), can_read_apikey()))),
-    ],
-    repo_id: UUID,
-    entity_ref: Annotated[str, Path(description="Entity ref")],
-):
-    service = await LogService.for_config(session, repo_id)
-    return await service.get_log_entity(entity_ref, None)
+    return UserRepoListResponse.build(repos, page_info)
 
 
 @router.delete(

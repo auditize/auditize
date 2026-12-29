@@ -260,6 +260,21 @@ def _is_grantable(
         return _has_repo_role(grantor, grant.repo_id, RepoRole.LOG_WRITER)
 
 
+def get_grantable_repo_roles(grantor_roles: Roles, repo_id: UUID) -> list[RepoRole]:
+    """
+    Return the roles that can be granted (or revoked) on repo_id with grantor_roles.
+    """
+    grantor = _build_roles_input_from_roles(grantor_roles)
+    return [
+        role
+        for role in RepoRole
+        if _is_grantable(
+            grantor,
+            _RepoRoleGrant(repo_id=repo_id, role=role, readable_entities=frozenset()),
+        )
+    ]
+
+
 def _authorize_grants(
     grantor_roles: Roles, grants: set[_GlobalRoleGrant | _RepoRoleGrant]
 ):

@@ -3,6 +3,10 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from auditize.api.models.common import IdField
+from auditize.api.models.page_pagination import PagePaginatedResponse
+from auditize.repo.sql_models import Repo
+
 
 class GlobalRole(StrEnum):
     ADMIN = "admin"
@@ -156,12 +160,6 @@ class GlobalPermission(StrEnum):
     LOG_WRITE_PARTIAL = "log:write_partial"
 
 
-class RepoPermission(StrEnum):
-    LOG_READ = "log:read"
-    LOG_READ_PARTIAL = "log:read_partial"
-    LOG_WRITE = "log:write"
-
-
 _PERMISSIONS_EXAMPLE = {
     "global_permissions": [
         "apikey:read",
@@ -194,3 +192,30 @@ class Permissions(BaseModel):
         return sorted(permissions)
 
     model_config = ConfigDict(json_schema_extra={"example": _PERMISSIONS_EXAMPLE})
+
+
+class RoleRepoResponse(BaseModel):
+    id: UUID = IdField(description="Repository ID")
+    name: str = Field(description="The repository name")
+    grantable_roles: list[RepoRole] = Field(
+        description="The roles that the authenticated user can grant (or revoke) on "
+        "the repository according to their own roles (may be empty). "
+        "NB: actually granting them also requires the `user:write` or "
+        "`apikey:write` permission."
+    )
+
+    # NB: roles are a set, they are sorted to get a stable output
+    @field_validator("grantable_roles")
+    def sort_grantable_roles(cls, roles: list[RepoRole]) -> list[RepoRole]:
+        return sorted(roles)
+
+
+class RoleRepoListResponse(
+    PagePaginatedResponse[tuple[Repo, list[RepoRole]], RoleRepoResponse]
+):
+    @classmethod
+    def build_item(cls, item: tuple[Repo, list[RepoRole]]) -> RoleRepoResponse:
+        repo, grantable_roles = item
+        return RoleRepoResponse(
+            id=repo.id, name=repo.name, grantable_roles=grantable_roles
+        )

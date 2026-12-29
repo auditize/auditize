@@ -18,6 +18,7 @@ from auditize.log_i18n_profile.api import router as log_i18n_profile_api_router
 from auditize.logger import get_logger
 from auditize.openapi import customize_openapi
 from auditize.repo.api import router as repo_api_router
+from auditize.roles.api import router as roles_api_router
 from auditize.user.api import router as user_api_router
 
 logger = get_logger(__name__)
@@ -39,6 +40,7 @@ def build_app(*, cors_allow_origins: list[str], online_doc: bool):
     router.include_router(auth_api_router)
     router.include_router(log_api_router)
     router.include_router(repo_api_router)
+    router.include_router(roles_api_router)
     router.include_router(user_api_router)
     router.include_router(apikey_api_router)
     router.include_router(log_i18n_profile_api_router)
