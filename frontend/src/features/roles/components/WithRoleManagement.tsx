@@ -29,6 +29,9 @@ export function WithRoleManagement({
     <Tabs
       value={selectedTab}
       onChange={onTabChange as (tab: string | null) => void}
+      // NB: the default mode re-runs the effects of a panel each time it is
+      // shown again, the entity selector would then lose its loaded entities
+      keepMountedMode="display-none"
     >
       <Tabs.List>
         <Tabs.Tab value="general">{t("role.tab.general")}</Tabs.Tab>
