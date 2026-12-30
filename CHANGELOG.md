@@ -1,4 +1,4 @@
-# Unreleased
+# 0.14.0 (2026-12-30)
 
 - Introduce role-based access control: the fine-grained permissions of users and
   API keys are replaced by predefined roles (Admin, Configuration Viewer, User
