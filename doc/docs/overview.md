@@ -8,7 +8,7 @@ Here are the core concepts of Auditize:
 
 ## Log Repositories
 
-Log Repositories (also referred to as "Repositories" or "Repos") serve as containers for logs. Each Log Repository is associated with a **dedicated Elasticsearch index**, ensuring strong isolation between logs. They allow you to set up specific permissions and settings, such as a retention periods or statuses.
+Log Repositories (also referred to as "Repositories" or "Repos") serve as containers for logs. Each Log Repository is associated with a **dedicated Elasticsearch index**, ensuring strong isolation between logs. They allow you to set up specific roles and settings, such as a retention periods or statuses.
 
 You can set up one or more repositories based on your needs. However, to ensure logs consistency you should make sure that a given log repository only contains logs from the same application running in the same environment. You should for instance avoid mixing logs from a pre-production and production environment or logs from different unrelated applications in the same repository.
 
@@ -25,82 +25,81 @@ The following settings can be configured for a repository:
 ## Users
 
 Users are meant to access Auditize through the web interface. See [API keys](#api-keys) if you want to access the REST API programmatically.
-When a user is created, they will receive an email with a link to set their password (make sure that [SMTP settings](config.md) are properly set). Once the password it set, the user will be able to log in to the web interface. Please refer to the [Permissions](#permissions) section for permissions details.
+When a user is created, they will receive an email with a link to set their password (make sure that [SMTP settings](config.md) are properly set). Once the password it set, the user will be able to log in to the web interface. Please refer to the [Roles](#roles) section for details about what users can access.
 
 !!! note
-    You'll notice that certain permissions or combination of permissions do not seem to make sense for a user. For instance:
-    
-    - a user with the "write" permission on the logs of a repository (while it's not possible to send logs through the web interface)
-    - a user with only the "write" permission on resource management without the corresponding "read" permission
-
-    This is because the permissions are used for API keys and are also employed to determine what permissions a [user can grant to other users](#granting-permissions).
+    You'll notice that the Log Writer role can be granted to a user while it's not possible to send logs through the web interface. This is because the roles of a user also determine what roles they [can grant to others](#granting-roles).
 
 
 ## API keys
 
-API keys are used to access Auditize programmatically through the REST API. Like [Users](#users), API keys have a set of [Permissions](#permissions). When a new API key is created, a secret is generated and only shown once. A new secret can be generated for an existing API key (if you lose the secret for instance). In this case, the former secret will no longer be valid.
+API keys are used to access Auditize programmatically through the REST API. Like [Users](#users), API keys have a set of [Roles](#roles). When a new API key is created, a secret is generated and only shown once. A new secret can be generated for an existing API key (if you lose the secret for instance). In this case, the former secret will no longer be valid.
 
 
-## Permissions
+## Roles
 
 !!! info
     In this section, we'll refer to "users" but the same applies to API keys.
 
-Permissions are used to provide access to certain features of Auditize. Permissions can be set on [Users](#users) and [API keys](#api-keys). There are two categories of permissions:
+Roles are used to provide access to certain features of Auditize. Roles can be set on [Users](#users) and [API keys](#api-keys). Each role gives a set of permissions, and a user can have several roles: their permissions are then combined. A user without any role has no access to any resource or log.
 
-- Management permissions
-- Log permissions
-
-
-### Management permissions
-
-Management permissions allow you to administrate the various core resources of Auditize:
-
-- Repositories (it also covers Log i18n Profiles)
-- Users
-- API keys
-
-On each of these resources, you can set the following permissions:
-
-- Read: it allows the user to view the resource
-- Write: it allows the user to alter or delete the resource
-
-!!! info
-    Setting a read permission to a user without the write permission is like giving an audit access to the resource.
+Roles apply to the whole Auditize instance, except [log roles](#log-roles) which can also be granted on specific repositories only.
 
 
-### Log permissions
+### Overall roles
 
-Log permissions control the access to logs. Permissions can be set either globally or on an per repository basis.
+Overall roles combine permissions that are also covered by more specific roles.
 
-- the "Read" permission allows the user to view logs
-- the "Write" permission allows the user to send logs to the Auditize API
-
-You can also also restrict the read permission to certain log entities instead of the whole repository by setting the "Entities" field rather than the "Read" field.
-
-
-### Superadmin role
-
-When a user is granted the Superadmin role, he has all permissions on all resources and logs.
+- **Admin**: every permission, on the administration and on all repositories
+- **Configuration Viewer**: read-only access to the configuration (repositories, Log i18n Profiles, users and API keys), not to the logs
 
 !!! warning
-    The Superadmin role should be granted with caution and be limited to a small number of users. Setting fine grained permissions to users is recommended.
+    The Admin role should be granted with caution and be limited to a small number of users. Granting more specific roles to users is recommended.
 
 
-### Granting permissions
+### Administration roles
 
-When a user has the permission to manage Users or API keys ("write" permission), the permissions he is allowed to grant are the ones he has himself. For example, if a user has the "read" permission on a given repository logs, he is only able to grant the "read" permission on this repository to other users.
+Administration roles allow users to manage a specific type of resource.
 
-Please note that you need a "read" permission on a repository's logs without entity restrictions to grant the "read" permission (with or without entity restrictions) to this repository's logs to other users.
+- **User Manager**: read and write users and their roles
+- **API Key Manager**: read and write API keys and their roles
+- **Repository Manager**: read and write repositories and Log i18n Profiles
 
 
-### Permissions normalization
+### Log roles
 
-When saving permissions, they are normalized to ensure consistency and avoid possible side effects in future permissions updates. The normalization process is as follows:
+Log roles control the access to the logs.
 
-- if a user has a global "read" log permission (on all repositories), any "read" permission explicitly granted on a specific repository (with/without log entity restrictions) is removed
-- if a user has a global "write" log permission (on all repositories), any "write" permission explicitly granted on a specific repository is removed
-- if a user has the superadmin role, every explicitly granted management/logs permission is removed
+- **Log Reader**: view logs
+- **Log Writer**: send logs to the Auditize API
+
+These roles can be granted at two levels:
+
+- **All repositories**: every repository, including future ones
+- **Per repository**: selected repositories only. At this level, the Log Reader role can be restricted to certain log entities by enabling "Partial reading" and selecting the entities.
+
+!!! note
+    When a user creates a repository, they are automatically granted the Log Reader and Log Writer roles on this repository (unless they already have them on all repositories).
+
+
+### Granting roles
+
+When a user is allowed to manage Users or API keys (through the User Manager or API Key Manager role), the roles they can grant or revoke are the ones they have themselves. For example, a user who has the User Manager role and the Log Reader role on a given repository can grant these two roles to other users, but not the Log Writer role for instance. A user with the Admin role can grant any role.
+
+Please note that:
+
+- a log role granted on all repositories also allows the user to grant this role on any specific repository
+- you need the Log Reader role without entity restrictions on a repository to grant the Log Reader role (with or without entity restrictions) on this repository to other users
+
+
+### Roles normalization
+
+When saving roles, they are normalized to ensure consistency and avoid possible side effects in future role updates. The normalization process is as follows:
+
+- if a user has the Admin role, every other role is removed
+- if a user has the Log Reader role on all repositories, any Log Reader role explicitly granted on a specific repository (with/without log entity restrictions) is removed
+- if a user has the Log Writer role on all repositories, any Log Writer role explicitly granted on a specific repository is removed
+- if a user has the Log Reader role on a repository both with and without log entity restrictions, only the unrestricted one is kept
 
 
 ## Log i18n Profiles
