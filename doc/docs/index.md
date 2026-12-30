@@ -48,7 +48,7 @@ hide:
     </div>
     <div class="adz-feature-text">
       <h2>Multi-tenancy</h2>
-      Partition your logs using log repositories. Each repository use its own database, and users and API keys can be granted different permissions on a specific set of repositories.
+      Partition your logs using log repositories. Each repository use its own database, and users and API keys can be granted different roles on a specific set of repositories.
     </div>
   </div>
 

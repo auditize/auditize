@@ -134,7 +134,7 @@ export default {
       column: {
         name: "Name",
         email: "Email",
-        permissions: "Permissions",
+        roles: "Roles",
         authenticatedAt: "Last login",
       },
     },
@@ -154,7 +154,7 @@ export default {
       title: "API Keys",
       column: {
         name: "Name",
-        permissions: "Permissions",
+        roles: "Roles",
       },
       emptyStateMessage:
         "No API keys have been created yet.\nAn API key is required to authenticate requests to the API when sending logs to Auditize for instance.",
@@ -226,6 +226,9 @@ export default {
     downloadAttachment: "Download attachment",
     downloadLog: "Download log as JSON",
     entity: "Entity",
+    entitySelector: {
+      selectedCount: "{{count}} selected",
+    },
     list: {
       columnSelector: {
         tooltip: "Select columns",
@@ -329,28 +332,106 @@ export default {
       },
     },
   },
-  permission: {
+  role: {
     tab: {
       general: "General",
-      permissions: "Permissions",
+      roles: "Roles",
     },
-    read: "Read",
-    write: "Write",
-    superadmin: "Superadmin (all permissions)",
-    management: "Management",
-    repositories: "Repositories",
-    users: "Users",
-    apikeys: "API Keys",
-    logs: "Logs",
-    allRepos: "All repositories",
-    entities: "Entities",
+    notGrantable:
+      "You do not have the roles required to grant or revoke this role.",
+    section: {
+      overall: "Overall",
+      administration: "Administration",
+      logs: "Logs",
+    },
+    logs: {
+      tab: {
+        all: "All repositories",
+        per: "Per repository",
+      },
+      all: {
+        intro: "Every repository, including future ones.",
+      },
+      per: {
+        intro: "Selected repositories only, on top of “All repositories”.",
+        allLogRolesAlert:
+          "The <b>Log Reader</b> and <b>Log Writer</b> roles are already granted on every repository, in the <b>All repositories</b> tab.",
+      },
+    },
+    repo: {
+      add: "Add a repository…",
+      notGrantable:
+        "You do not have any log role allowing you to grant roles on repositories.",
+      notRemovable:
+        "This repository has roles that you are not allowed to revoke.",
+      empty: "No repository-specific role.",
+    },
+    lock: {
+      via: "Via {{role}}",
+      viaAll: "Via “All repositories”",
+      help: {
+        included:
+          "Already granted by <b>{{role}}</b>, which includes all of this role's permissions.",
+        all: "Already granted on every repository, in the <b>All repositories</b> tab.",
+      },
+    },
     summary: {
-      read: "read",
-      write: "write",
-      readwrite: "rw",
-      partial: "partial",
-      superadmin: "Superadmin",
-      none: "none",
+      selectedRepos: "{{role}} (selected repositories)",
+      none: "No role",
+    },
+    admin: {
+      repoAlert:
+        "The <b>Admin</b> role already grants every permission on every repository.",
+    },
+    perm: {
+      read: "Read",
+      write: "Write",
+      users: "Users",
+      apikeys: "API keys",
+      repos: "Repositories",
+      logs: "Logs",
+      logsPartial: "Logs (selected entities)",
+    },
+    partial: {
+      switch: "Partial reading",
+      entities: "Entities",
+      required: "Select at least one entity",
+      blockedAll:
+        "Not available: Log Reader is already granted on all repositories",
+    },
+    roles: {
+      admin: {
+        name: "Admin",
+        description: "Every permission: administration and all repositories.",
+      },
+      config_viewer: {
+        name: "Configuration Viewer",
+        description: "Read-only access to the configuration (not to the logs).",
+      },
+      user_manager: {
+        name: "User Manager",
+        description: "Users and their roles.",
+      },
+      apikey_manager: {
+        name: "API Key Manager",
+        description: "API keys and their roles.",
+      },
+      repo_manager: {
+        name: "Repository Manager",
+        description: "Repositories and their log i18n profiles.",
+      },
+      log_reader: {
+        name: "Log Reader",
+        description: "Access to all logs.",
+      },
+      log_reader_partial: {
+        name: "Log Reader",
+        description: "Access to logs of selected entities only.",
+      },
+      log_writer: {
+        name: "Log Writer",
+        description: "Log submission.",
+      },
     },
   },
   common: {

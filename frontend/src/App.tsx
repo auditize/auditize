@@ -40,6 +40,7 @@ import { createOnigurumaEngine } from "shiki/engine/oniguruma";
 import {
   AuthProvider,
   getUserHomeRoute,
+  hasPermission,
   LoginForm,
   useAuthenticatedUser,
   useCurrentUser,
@@ -197,28 +198,32 @@ function Main() {
               <NavbarItem
                 label={t("navigation.logs")}
                 url="/logs"
-                condition={currentUser.permissions.logs.read != "none"}
+                condition={hasPermission(
+                  currentUser,
+                  "log:read",
+                  "log:read_partial",
+                )}
               />
               <NavbarItemGroup label={t("navigation.management")}>
                 <NavbarItemGroup.Entry
                   label={t("navigation.repositories")}
                   url="/repos"
-                  condition={currentUser.permissions.management.repos.read}
+                  condition={hasPermission(currentUser, "repo:read")}
                 />
                 <NavbarItemGroup.Entry
                   label={t("navigation.logi18nprofiles")}
                   url="/log-i18n-profiles"
-                  condition={currentUser.permissions.management.repos.read}
+                  condition={hasPermission(currentUser, "repo:read")}
                 />
                 <NavbarItemGroup.Entry
                   label={t("navigation.users")}
                   url="/users"
-                  condition={currentUser.permissions.management.users.read}
+                  condition={hasPermission(currentUser, "user:read")}
                 />
                 <NavbarItemGroup.Entry
                   label={t("navigation.apikeys")}
                   url="/apikeys"
-                  condition={currentUser.permissions.management.apikeys.read}
+                  condition={hasPermission(currentUser, "apikey:read")}
                 />
               </NavbarItemGroup>
             </Navbar>

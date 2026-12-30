@@ -27,7 +27,7 @@ async def mcp_client():
 
 @pytest.fixture
 async def log_read_apikey(apikey_builder):
-    return await apikey_builder({"logs": {"read": True}})
+    return await apikey_builder({"global_roles": ["log_reader"]})
 
 
 @contextmanager
@@ -176,7 +176,7 @@ async def test_search_logs_limited_permissions(
         log_rw_client, {"actor": {"type": "user", "ref": "1", "name": "John Smith"}}
     )
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "read": True}]}}
+        {"repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]}
     )
 
     assert await ToolCaller(repo, apikey, mcp_client)(
@@ -983,7 +983,7 @@ async def test_aggregate_logs_limited_permissions(
 ):
     await repo.create_log_with(log_rw_client, _action("login", "authentication"))
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "read": True}]}}
+        {"repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]}
     )
 
     assert await ToolCaller(repo, apikey, mcp_client)(
@@ -1005,7 +1005,15 @@ async def test_aggregate_logs_entity_restricted(
     await repo.create_log_with_entity_path(log_rw_client, ["entity_A", "entity_A1"])
     await repo.create_log_with_entity_path(log_rw_client, ["entity_B"])
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     assert await ToolCaller(repo, apikey, mcp_client)(
@@ -1693,7 +1701,15 @@ async def test_aggregate_logs_over_time_entity_restricted(
             log_rw_client, entity_path, emitted_at=emitted_at
         )
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     assert await ToolCaller(repo, apikey, mcp_client)(
@@ -1938,7 +1954,15 @@ async def test_describe_repo_entity_restricted(
         emitted_at="2024-01-02T10:00:00Z",
     )
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     assert await ToolCaller(repo, apikey, mcp_client)("describe_repo") == {
@@ -2553,7 +2577,15 @@ async def test_describe_action_entity_restricted(
         emitted_at=_emitted_at(2),
     )
     apikey = await apikey_builder(
-        {"logs": {"repos": [{"repo_id": repo.id, "readable_entities": ["entity_A"]}]}}
+        {
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity_A"],
+                }
+            ]
+        }
     )
 
     # an action type only existing in a non readable entity is unknown

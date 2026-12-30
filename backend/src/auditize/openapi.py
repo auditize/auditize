@@ -17,6 +17,10 @@ _TAGS = [
         "description": "API key management",
     },
     {
+        "name": "role",
+        "description": "Role assignment helpers",
+    },
+    {
         "name": "repo",
         "description": "Repository management",
     },

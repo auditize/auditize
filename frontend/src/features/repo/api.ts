@@ -32,11 +32,6 @@ export interface Repo extends RepoCreation {
 export interface UserRepo {
   id: string;
   name: string;
-  permissions: {
-    read: boolean;
-    write: boolean;
-    readableEntities: string[];
-  };
 }
 
 export type RepoUpdate = {
@@ -70,17 +65,9 @@ export async function getRepos(
   });
 }
 
-export async function getAllMyRepos({
-  hasReadPermission,
-  hasWritePermission,
-}: {
-  hasReadPermission?: boolean;
-  hasWritePermission?: boolean;
-}): Promise<UserRepo[]> {
-  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos", {
-    has_read_permission: hasReadPermission,
-    has_write_permission: hasWritePermission,
-  });
+// Get the repositories whose logs can be read by the authenticated user
+export async function getAllMyRepos(): Promise<UserRepo[]> {
+  return await getAllPagePaginatedItems<UserRepo>("/users/me/repos");
 }
 
 export async function getRepo(repoId: string): Promise<Repo> {
@@ -107,7 +94,7 @@ export function useLogRepoListQuery({
 }: { enabled?: boolean } = {}) {
   return useQuery({
     queryKey: ["repos", "available-for-logs"],
-    queryFn: () => getAllMyRepos({ hasReadPermission: true }),
+    queryFn: () => getAllMyRepos(),
     enabled,
   });
 }

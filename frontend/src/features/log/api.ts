@@ -250,7 +250,7 @@ export async function getTagNames(
   return items;
 }
 
-export async function getAllLogEntities(
+export async function getAllReadableLogEntities(
   repoId: string,
   parentEntityRef?: string | null,
 ): Promise<LogEntity[]> {
@@ -260,11 +260,28 @@ export async function getAllLogEntities(
   );
 }
 
-export async function getLogEntity(
+export async function getReadableLogEntity(
   repoId: string,
   entityRef: string,
 ): Promise<LogEntity> {
   return await reqGet(`/repos/${repoId}/logs/entities/${entityRef}`);
+}
+
+export async function getAllAssignableLogEntities(
+  repoId: string,
+  parentEntityRef?: string | null,
+): Promise<LogEntity[]> {
+  return getAllCursorPaginatedItems<LogEntity>(
+    `/roles/repos/${repoId}/entities`,
+    parentEntityRef ? { parentEntityRef: parentEntityRef } : { root: true },
+  );
+}
+
+export async function getAssignableLogEntity(
+  repoId: string,
+  entityRef: string,
+): Promise<LogEntity> {
+  return await reqGet(`/roles/repos/${repoId}/entities/${entityRef}`);
 }
 
 export async function getActor(

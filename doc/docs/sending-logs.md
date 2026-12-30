@@ -3,7 +3,7 @@
 After Auditize is successfully installed, two steps are still necessary to send logs:
 
 - Create a [log repository](overview.md#log-repositories).
-- Create an [API key](overview.md#api-keys) with at least write permission for this repository and obtain the associated secret (referred to as the API key throughout the rest of this page).
+- Create an [API key](overview.md#api-keys) with write permission on this repository and obtain the associated secret (referred to as the API key throughout the rest of this page).
 
 Here is an example of sending a log to Auditize using `curl`:
 

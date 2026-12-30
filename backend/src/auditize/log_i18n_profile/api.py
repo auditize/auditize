@@ -17,7 +17,7 @@ from auditize.log_i18n_profile.models import (
     LogI18nProfileUpdate,
     LogLabels,
 )
-from auditize.permissions.assertions import (
+from auditize.roles.assertions import (
     can_read_repo,
     can_write_repo,
 )

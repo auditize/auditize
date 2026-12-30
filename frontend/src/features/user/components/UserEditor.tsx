@@ -1,6 +1,6 @@
 import { Select, Stack, TextInput } from "@mantine/core";
 import { isEmail, isNotEmpty, useForm, UseFormReturnType } from "@mantine/form";
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -8,13 +8,11 @@ import {
   ResourceEdition,
 } from "@/components/ResourceManagement";
 import {
-  emptyPermissions,
-  PermissionManagementTab,
-  Permissions,
-  usePermissionManagementTabState,
-  usePermissionsNormalizer,
-  WithPermissionManagement,
-} from "@/features/permissions";
+  RoleManagementTab,
+  useRoleManagementTabState,
+  useRolesEditorState,
+  WithRoleManagement,
+} from "@/features/roles";
 
 import { createUser, getUser, updateUser } from "../api";
 
@@ -38,43 +36,38 @@ function useUserForm(values: { name?: string }) {
 
 function useUserEditorState(opened: boolean) {
   const form = useUserForm({});
-  const [permissions, setPermissions] = useState<Permissions>(() =>
-    emptyPermissions(),
-  );
 
   useEffect(() => {
     if (!opened) {
       form.reset();
-      setPermissions(emptyPermissions());
     }
   }, [opened]);
 
-  return { form, permissions, setPermissions };
+  return { form };
 }
 
 function UserEditor({
   form,
   selectedTab,
   onTabChange,
-  permissions,
-  onChange,
+  rolesState,
   readOnly = false,
 }: {
   form: UseFormReturnType<any>;
-  selectedTab: PermissionManagementTab;
-  onTabChange: (tab: PermissionManagementTab) => void;
-  permissions: Permissions;
-  onChange: (permissions: Permissions) => void;
+  selectedTab: RoleManagementTab;
+  onTabChange: (tab: RoleManagementTab) => void;
+  rolesState: ReturnType<typeof useRolesEditorState>;
   readOnly?: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
-    <WithPermissionManagement
+    <WithRoleManagement
       selectedTab={selectedTab}
       onTabChange={onTabChange}
-      permissions={permissions}
-      onChange={onChange}
+      roles={rolesState.roles}
+      onRolesChange={rolesState.setRoles}
+      rolesValidationAttempt={rolesState.validationAttempt}
       readOnly={readOnly}
     >
       <Stack gap={"sm"}>
@@ -111,7 +104,7 @@ function UserEditor({
           comboboxProps={{ shadow: "md" }}
         />
       </Stack>
-    </WithPermissionManagement>
+    </WithRoleManagement>
   );
 }
 
@@ -123,10 +116,9 @@ export function UserCreation({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { form, permissions, setPermissions } = useUserEditorState(!!opened);
-  const normalizePermissions = usePermissionsNormalizer();
-  const [selectedTab, setSelectedTab] =
-    usePermissionManagementTabState(!!opened);
+  const { form } = useUserEditorState(!!opened);
+  const rolesState = useRolesEditorState(!!opened);
+  const [selectedTab, setSelectedTab] = useRoleManagementTabState(!!opened);
 
   return (
     <ResourceCreation
@@ -134,12 +126,18 @@ export function UserCreation({
       opened={!!opened}
       onClose={onClose}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         createUser({
           ...form.values,
-          permissions: normalizePermissions(permissions),
+          roles: rolesState.roles,
         })
       }
       queryKeyForInvalidation={["users"]}
@@ -148,8 +146,7 @@ export function UserCreation({
         form={form}
         selectedTab={selectedTab}
         onTabChange={setSelectedTab}
-        permissions={permissions}
-        onChange={(perms) => setPermissions(perms)}
+        rolesState={rolesState}
       />
     </ResourceCreation>
   );
@@ -165,10 +162,9 @@ export function UserEdition({
   readOnly: boolean;
 }) {
   const { t } = useTranslation();
-  const { form, permissions, setPermissions } = useUserEditorState(!!userId);
-  const normalizePermissions = usePermissionsNormalizer();
-  const [selectedTab, setSelectedTab] =
-    usePermissionManagementTabState(!!userId);
+  const { form } = useUserEditorState(!!userId);
+  const rolesState = useRolesEditorState(!!userId);
+  const [selectedTab, setSelectedTab] = useRoleManagementTabState(!!userId);
 
   return (
     <ResourceEdition
@@ -179,16 +175,22 @@ export function UserEdition({
       onDataLoaded={(data) => {
         const { firstName, lastName, email, lang } = data;
         form.setValues({ firstName, lastName, email, lang });
-        setPermissions(data.permissions);
+        rolesState.setRoles(data.roles);
       }}
       title={t("user.edit.title")}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         updateUser(userId!, {
           ...form.values,
-          permissions: normalizePermissions(permissions),
+          roles: rolesState.roles,
         })
       }
       queryKeyForInvalidation={["users"]}
@@ -198,10 +200,7 @@ export function UserEdition({
         form={form}
         selectedTab={selectedTab}
         onTabChange={setSelectedTab}
-        permissions={permissions}
-        onChange={(perms) => {
-          setPermissions(perms);
-        }}
+        rolesState={rolesState}
         readOnly={readOnly}
       />
     </ResourceEdition>

@@ -32,17 +32,17 @@ The tag supports the following attributes:
 | `access-token-refresh-interval` | no | The interval in milliseconds at which the access token is refreshed. Default is 300000 (5 minutes). |
 | `lang` | no | The language to use in the Web Component (UI & log translatable content). Default is `en`. |
 
-An access token is obtained by calling the [`/api/auth/access-token` endpoint](api.html#tag/auth/operation/generate_access_token) with an API key. This endpoint generates a short-lived access token (10 minutes by default) which can be used to delegate a sub-scope of permissions to a third-party application (such as the Web Component). The permissions can be any Auditize permission that the API key is allowed to use/grant. In the context of the Web Component, this typically involves granting read permission on the repository from which you want your users to view logs.
+An access token is obtained by calling the [`/api/auth/access-token` endpoint](api.html#tag/auth/operation/generate_access_token) with an API key. This endpoint generates a short-lived access token (10 minutes by default) which can be used to delegate a subset of [roles](overview.md#roles) to a third-party application (such as the Web Component). The roles can be any Auditize role that the API key is allowed to [grant](overview.md#granting-roles). In the context of the Web Component, this typically involves granting the `log_reader` role on the repository from which you want your users to view logs, which requires the API key to have this role itself (on this repository or globally).
 
 The request parameters passed to the `/api/auth/access-token` endpoint will look like this:
 
 ```json
 {
-  "permissions": {
-    "logs": [
+  "roles": {
+    "repo_roles": [
       {
         "repo_id": "${REPO_ID}",
-        "read": true
+        "roles": ["log_reader"]
       }
     ]
   }
@@ -51,8 +51,24 @@ The request parameters passed to the `/api/auth/access-token` endpoint will look
 
 Where `${REPO_ID}` is the same ID you passed to the `repo-id` attribute of the `<auditize-logs>` tag.
 
+If your users must only view the logs of certain log entities, use the `log_reader_partial` role instead, along with the `readable_entities` field:
+
+```json
+{
+  "roles": {
+    "repo_roles": [
+      {
+        "repo_id": "${REPO_ID}",
+        "roles": ["log_reader_partial"],
+        "readable_entities": ["customer:123"]
+      }
+    ]
+  }
+}
+```
+
 !!! warning
-    As the access token is visible to your end-user, it should be scoped to the minimum required permissions, like in this example.
+    As the access token is visible to your end-user, it should be scoped to the minimum required roles, like in these examples.
 
 The call to the `/api/auth/access-token` Auditize endpoint must be done **from your backend** to keep the API key secret. The `access-token-provider` attribute of the `<auditize-logs>` tag is a JavaScript function that you must implement in your frontend to get the access token from your backend.
 
@@ -109,8 +125,8 @@ def get_access_token():
     resp = requests.post(
         f"{AUDITIZE_URL}/api/auth/access-token",
         json={
-            "permissions": {
-                "logs": {"repos": [{"repo_id": AUDITIZE_REPO, "read": True}]}
+            "roles": {
+                "repo_roles": [{"repo_id": AUDITIZE_REPO, "roles": ["log_reader"]}]
             }
         },
         headers={

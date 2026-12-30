@@ -1,3 +1,17 @@
+# Unreleased
+
+- Introduce role-based access control: the fine-grained permissions of users and
+  API keys are replaced by predefined roles (Admin, Configuration Viewer, User
+  Manager, API Key Manager, Repository Manager, Log Reader and Log Writer). Log
+  roles can be granted on all repositories or on specific ones
+  (see https://auditize.org/overview/#roles)
+- **Breaking change**: only the superadmin permission is migrated (to the `admin`
+  role), all other permissions are lost and must be reassigned as roles
+- **Breaking change**: API: `permissions` is replaced by `roles` in the
+  `/api/users`, `/api/apikeys` and `/api/auth/access-token` endpoints
+- **Breaking change**: Rename the `bootstrap-superadmin` CLI command to
+  `bootstrap-admin`
+
 # 0.13.1 (2026-11-16)
 
 - Add official support for Python 3.15

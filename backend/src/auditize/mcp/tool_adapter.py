@@ -19,7 +19,7 @@ from auditize.database.dbm import open_db_session
 from auditize.llm_tools.adapter import is_tool_usage_error, split_tool_signature
 from auditize.llm_tools.service import ToolContext, ToolLogService
 from auditize.logger import get_logger
-from auditize.permissions.assertions import can_read_logs_from_repo
+from auditize.roles.assertions import can_read_logs_from_repo
 
 logger = get_logger(__name__)
 
@@ -71,7 +71,7 @@ def get_authorized_entities(
     log_service: ToolLogService = Depends(get_log_service),
     authorized: Authenticated = Depends(get_authorized),
 ) -> set[str] | None:
-    return authorized.permissions.get_repo_readable_entities(log_service.repo.id)
+    return authorized.roles.get_repo_readable_entities(log_service.repo.id)
 
 
 async def get_tool_context(

@@ -11,8 +11,13 @@ from auditize.api.models.dates import (
 )
 from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.apikey.sql_models import Apikey
-from auditize.permissions.models import Permissions, PermissionsInput, PermissionsOutput
-from auditize.permissions.service import build_permissions_output
+from auditize.roles.models import (
+    RolesInput,
+    RolesOutput,
+    build_roles_input_description,
+)
+from auditize.roles.service import build_roles_output
+from auditize.roles.sql_models import Roles
 
 
 def _ApikeyNameField(**kwargs):  # noqa
@@ -37,23 +42,24 @@ def _ApikeyKeyField(description="The API key secret", **kwargs):  # noqa
     )
 
 
-def _ApikeyPermissionsField(**kwargs):  # noqa
-    return Field(
-        description="The API key permissions",
-        **kwargs,
-    )
+def _ApikeyRolesField(description="The API key roles", **kwargs):  # noqa
+    return Field(description=description, **kwargs)
 
 
 class ApikeyCreate(BaseModel):
     name: str = _ApikeyNameField()
-    permissions: PermissionsInput = _ApikeyPermissionsField(
-        default_factory=PermissionsInput
+    roles: RolesInput = _ApikeyRolesField(
+        description=build_roles_input_description("The API key roles"),
+        default_factory=RolesInput,
     )
 
 
 class ApikeyUpdate(BaseModel):
     name: str = _ApikeyNameField(default=None)
-    permissions: PermissionsInput = _ApikeyPermissionsField(default=None)
+    roles: RolesInput = _ApikeyRolesField(
+        description=build_roles_input_description("The API key roles", update=True),
+        default=None,
+    )
 
 
 class ApikeyResponse(BaseModel, HasDatetimeSerialization):
@@ -61,11 +67,11 @@ class ApikeyResponse(BaseModel, HasDatetimeSerialization):
     created_at: datetime = CreatedAtField()
     updated_at: datetime = UpdatedAtField()
     name: str = _ApikeyNameField()
-    permissions: PermissionsOutput = _ApikeyPermissionsField()
+    roles: RolesOutput = _ApikeyRolesField()
 
-    @field_validator("permissions", mode="before")
-    def validate_permissions(cls, permissions: Permissions):
-        return build_permissions_output(permissions)
+    @field_validator("roles", mode="before")
+    def validate_roles(cls, roles: Roles):
+        return build_roles_output(roles)
 
 
 class ApikeyCreateResponse(ApikeyResponse):
@@ -83,7 +89,9 @@ class ApikeyRegenerationResponse(BaseModel):
 
 
 class AccessTokenRequest(BaseModel):
-    permissions: PermissionsInput = _ApikeyPermissionsField()
+    roles: RolesInput = Field(
+        description=build_roles_input_description("The access token roles"),
+    )
 
 
 class AccessTokenResponse(BaseModel, HasDatetimeSerialization):

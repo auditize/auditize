@@ -15,7 +15,7 @@ import { Link, useNavigate } from "react-router";
 
 import Message from "@/components/Message";
 import { ScrollToTop } from "@/components/ScrollToTop";
-import { useAuthenticatedUser } from "@/features/auth";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
 import { LogFilterEdition, LogFilterFavoriteIcon } from "@/features/log-filter";
 import { LogFilter, useLogFilterMutation } from "@/features/log-filter/api";
 import { useLogRepoListQuery } from "@/features/repo";
@@ -238,8 +238,8 @@ export function Logs() {
           <Message.Info alertProps={{ style: { maxWidth: "fit-content" } }}>
             {t("log.list.noRepos")}
 
-            {currentUser.permissions.management.repos.read &&
-              currentUser.permissions.management.repos.write && (
+            {hasPermission(currentUser, "repo:read") &&
+              hasPermission(currentUser, "repo:write") && (
                 <>
                   <br />
                   <Trans i18nKey="log.list.createRepoShortcut">

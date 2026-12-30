@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
-import { useAuthenticatedUser } from "@/features/auth";
-import { PermissionSummary } from "@/features/permissions";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
+import { RoleSummary } from "@/features/roles";
 import { iconBesideText } from "@/utils/ui";
 
 import { Apikey, getApikeys } from "../api";
@@ -15,7 +15,7 @@ import { ApikeyCreation, ApikeyEdition } from "./ApikeyEditor";
 export function ApikeysManagement() {
   const { t } = useTranslation();
   const { currentUser } = useAuthenticatedUser();
-  const readOnly = currentUser.permissions.management.apikeys.write === false;
+  const readOnly = !hasPermission(currentUser, "apikey:write");
   useDocumentTitle(t("apikey.list.title"));
 
   return (
@@ -39,10 +39,8 @@ export function ApikeysManagement() {
       columnDefinitions={[
         [t("apikey.list.column.name"), (apikey: Apikey) => apikey.name],
         [
-          t("apikey.list.column.permissions"),
-          (apikey: Apikey) => (
-            <PermissionSummary permissions={apikey.permissions} />
-          ),
+          t("apikey.list.column.roles"),
+          (apikey: Apikey) => <RoleSummary roles={apikey.roles} />,
         ],
         [
           t("common.createdAt"),

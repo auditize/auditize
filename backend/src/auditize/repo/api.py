@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from auditize.api.exception import error_responses
+from auditize.api.models.page_pagination import PagePaginationParams
 from auditize.apikey.models import ApikeyUpdate
 from auditize.apikey.service import update_apikey
 from auditize.auth.authorizer import (
@@ -18,20 +19,6 @@ from auditize.dependencies import get_db_session
 from auditize.i18n.lang import Lang
 from auditize.log.service import LogService
 from auditize.log_i18n_profile.models import LogLabels
-from auditize.permissions.assertions import (
-    can_read_logs_from_all_repos,
-    can_read_logs_from_repo,
-    can_read_repo,
-    can_write_logs_to_all_repos,
-    can_write_logs_to_repo,
-    can_write_repo,
-    permissions_and,
-)
-from auditize.permissions.models import (
-    LogPermissionsInput,
-    PermissionsInput,
-    RepoLogPermissionsInput,
-)
 from auditize.repo import service
 from auditize.repo.models import (
     RepoCreate,
@@ -40,13 +27,19 @@ from auditize.repo.models import (
     RepoListResponse,
     RepoResponse,
     RepoStats,
-    RepoStatus,
     RepoUpdate,
     RepoWithStatsResponse,
-    UserRepoListParams,
     UserRepoListResponse,
-    UserRepoPermissions,
 )
+from auditize.roles.assertions import (
+    can_read_logs_from_all_repos,
+    can_read_repo,
+    can_write_logs_to_all_repos,
+    can_write_repo,
+    permissions_and,
+)
+from auditize.roles.models import RepoRole
+from auditize.roles.service import build_repo_roles_grant
 from auditize.user.models import UserUpdate
 from auditize.user.service import update_user
 
@@ -72,26 +65,25 @@ async def create_repo(
 ):
     repo = await service.create_repo(session, repo_create)
 
-    # Ensure that authorized will have read & write logs permissions on the repo he created
+    # Ensure that authorized will be able to read & write the logs of the repo
+    # they created
     if not authorized.comply(
         permissions_and(can_read_logs_from_all_repos(), can_write_logs_to_all_repos())
     ):
-        grant_rw_on_repo_logs = PermissionsInput(
-            logs=LogPermissionsInput(
-                repos=[RepoLogPermissionsInput(repo_id=repo.id, read=True, write=True)]
-            ),
+        grant_rw_on_repo_logs = build_repo_roles_grant(
+            authorized.roles, repo.id, [RepoRole.LOG_READER, RepoRole.LOG_WRITER]
         )
         if authorized.apikey:
             await update_apikey(
                 session,
                 authorized.apikey.id,
-                ApikeyUpdate(permissions=grant_rw_on_repo_logs),
+                ApikeyUpdate(roles=grant_rw_on_repo_logs),
             )
         if authorized.user:
             await update_user(
                 session,
                 authorized.user.id,
-                UserUpdate(permissions=grant_rw_on_repo_logs),
+                UserUpdate(roles=grant_rw_on_repo_logs),
             )
     return repo
 
@@ -226,8 +218,11 @@ async def list_repos(
 
 @router.get(
     "/users/me/repos",
-    summary="List user accessible repositories",
-    description="Requires `repo:read` permission.",
+    summary="List user repositories",
+    description=(
+        "Returns the repositories whose logs can be read (even partially) by the "
+        "authenticated user. Disabled repositories are not returned."
+    ),
     operation_id="list_user_repos",
     tags=["user", "internal"],
     response_model=UserRepoListResponse,
@@ -235,36 +230,12 @@ async def list_repos(
 async def list_user_repos(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     authorized: Annotated[Authenticated, Depends(RequireUser())],
-    params: Annotated[UserRepoListParams, Query()],
+    params: Annotated[PagePaginationParams, Query()],
 ):
-    repos, page_info = await service.get_user_repos(
-        session,
-        user=authorized.user,
-        user_can_read=params.has_read_permission,
-        user_can_write=params.has_write_permission,
-        page=params.page,
-        page_size=params.page_size,
+    repos, page_info = await service.get_user_readable_repos(
+        session, user=authorized.user, page=params.page, page_size=params.page_size
     )
-
-    repo_list = UserRepoListResponse.build(repos, page_info)
-    for repo_read, repo in zip(repo_list.items, repos):
-        repo_read.permissions = UserRepoPermissions(
-            read=(
-                repo.status in (RepoStatus.ENABLED, RepoStatus.READONLY)
-                and authorized.comply(
-                    can_read_logs_from_repo(repo_read.id, on_all_entities=True)
-                )
-            ),
-            write=(
-                repo.status == RepoStatus.ENABLED
-                and authorized.comply(can_write_logs_to_repo(repo_read.id))
-            ),
-            readable_entities=list(
-                authorized.permissions.get_repo_readable_entities(repo_read.id) or []
-            ),
-        )
-
-    return repo_list
+    return UserRepoListResponse.build(repos, page_info)
 
 
 @router.delete(

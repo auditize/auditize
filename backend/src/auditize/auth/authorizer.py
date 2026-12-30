@@ -16,13 +16,13 @@ from auditize.exceptions import (
     NotFoundError,
     PermissionDenied,
 )
-from auditize.permissions.assertions import (
+from auditize.roles.assertions import (
     PermissionAssertion,
     can_read_logs_from_repo,
     can_write_logs_to_repo,
 )
-from auditize.permissions.service import authorize_grant, build_permissions
-from auditize.permissions.sql_models import Permissions
+from auditize.roles.service import authorize_no_higher_roles, build_roles
+from auditize.roles.sql_models import Roles
 from auditize.user.service import get_user_by_email
 from auditize.user.sql_models import User
 
@@ -32,7 +32,7 @@ _BEARER_PREFIX = "Bearer "
 @dataclasses.dataclass
 class AccessToken:
     apikey: Apikey
-    permissions: Permissions
+    roles: Roles
 
 
 @dataclasses.dataclass
@@ -58,19 +58,19 @@ class Authenticated:
         )
 
     @property
-    def permissions(self) -> Permissions:
+    def roles(self) -> Roles:
         if self.user:
-            return self.user.permissions
+            return self.user.roles
         if self.apikey:
-            return self.apikey.permissions
+            return self.apikey.roles
         if self.access_token:
-            return self.access_token.permissions
+            return self.access_token.roles
         raise Exception(
             "Authenticated is neither a user, an API key nor an access token"
         )  # pragma: no cover
 
     def comply(self, assertion: PermissionAssertion) -> bool:
-        return assertion(self.permissions)
+        return assertion(self.roles)
 
     def ensure_user(self):
         if not self.user:
@@ -107,7 +107,7 @@ async def authenticate_access_token(
     session: AsyncSession, access_token: str
 ) -> Authenticated:
     jwt_token = access_token[len(ACCESS_TOKEN_PREFIX) :]
-    apikey_id, permissions = get_access_token_data(jwt_token)
+    apikey_id, roles = get_access_token_data(jwt_token)
     try:
         apikey = await get_apikey(session, apikey_id)
     except NotFoundError:
@@ -115,16 +115,19 @@ async def authenticate_access_token(
             "Invalid API key corresponding to access token is no longer valid"
         )
 
-    # Make sure the permissions once granted do not exceed the ones of the original API key
+    # Make sure the roles once granted do not exceed the ones of the original API key
     try:
-        authorize_grant(apikey.permissions, permissions)
+        authorize_no_higher_roles(apikey.roles, roles)
     except PermissionDenied:
         raise AuthenticationFailure(
-            "The access token has more permissions than the original API key"
+            "The access token has more roles than the original API key"
         )
 
     return Authenticated.from_access_token(
-        AccessToken(apikey=apikey, permissions=build_permissions(permissions))
+        AccessToken(
+            apikey=apikey,
+            roles=build_roles(roles),
+        )
     )
 
 

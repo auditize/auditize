@@ -16,11 +16,14 @@ from auditize.auth.jwt import generate_access_token, generate_session_token
 from auditize.config import get_config
 from auditize.dependencies import get_db_session
 from auditize.exceptions import NotFoundError, ValidationError
-from auditize.permissions.models import PermissionsInput
-from auditize.permissions.service import authorize_grant
 from auditize.repo.service import get_repo
+from auditize.roles.models import RolesInput
+from auditize.roles.service import authorize_roles_grant
 from auditize.user import service
-from auditize.user.models import UserAuthenticationRequest, UserMeResponse
+from auditize.user.models import (
+    UserAuthenticationRequest,
+    UserMeResponse,
+)
 
 router = APIRouter()
 
@@ -74,12 +77,13 @@ async def logout_user(
     )
 
 
-async def _validate_permissions(session: AsyncSession, permissions: PermissionsInput):
-    for repo in permissions.logs.repos:
-        try:
-            await get_repo(session, repo.repo_id)
-        except NotFoundError as exc:
-            raise ValidationError(f"Repo {repo.repo_id} does not exist") from exc
+async def _validate_roles(session: AsyncSession, roles: RolesInput):
+    if roles.repo_roles:
+        for repo_roles in roles.repo_roles:
+            try:
+                await get_repo(session, repo_roles.repo_id)
+            except NotFoundError as exc:
+                raise ValidationError(("error.unknown_repo_in_roles",)) from exc
 
 
 @router.post(
@@ -96,10 +100,10 @@ async def auth_access_token(
     authorized: Annotated[Authenticated, Depends(RequireApikey())],
     request: AccessTokenRequest,
 ):
-    await _validate_permissions(session, request.permissions)
-    authorize_grant(authorized.permissions, request.permissions)
+    await _validate_roles(session, request.roles)
+    authorize_roles_grant(authorized.roles, None, request.roles)
     access_token, expires_at = generate_access_token(
-        authorized.apikey.id, request.permissions
+        authorized.apikey.id, request.roles
     )
 
     return AccessTokenResponse(

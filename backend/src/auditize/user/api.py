@@ -9,8 +9,8 @@ from auditize.api.models.search import PagePaginatedSearchParams
 from auditize.auth.authorizer import Authenticated, Require, RequireUser
 from auditize.dependencies import get_db_session
 from auditize.exceptions import PermissionDenied
-from auditize.permissions.assertions import can_read_user, can_write_user
-from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
+from auditize.roles.assertions import can_read_user, can_write_user
+from auditize.roles.service import authorize_no_higher_roles, authorize_roles_grant
 from auditize.user import service
 from auditize.user.models import (
     UserCreate,
@@ -47,7 +47,7 @@ async def _ensure_cannot_update_email_of_user_with_non_grantable_permission(
     user = await service.get_user(session, user_id)
     if update.email != user.email:
         try:
-            authorize_no_higher_privileges(authorized.permissions, user.permissions)
+            authorize_no_higher_roles(authorized.roles, user.roles)
         except PermissionDenied:
             raise PermissionDenied(("error.cannot_update_user_email",))
 
@@ -67,7 +67,7 @@ async def create_user(
     authorized: Annotated[Authenticated, Depends(Require(can_write_user()))],
     user_create: UserCreate,
 ):
-    authorize_grant(authorized.permissions, user_create.permissions)
+    authorize_roles_grant(authorized.roles, None, user_create.roles)
     return await service.create_user(session, user_create)
 
 
@@ -113,8 +113,9 @@ async def update_user(
     await _ensure_cannot_update_email_of_user_with_non_grantable_permission(
         session, authorized, user_id, user_update
     )
-    if user_update.permissions:
-        authorize_grant(authorized.permissions, user_update.permissions)
+    if user_update.roles:
+        user = await service.get_user(session, user_id)
+        authorize_roles_grant(authorized.roles, user.roles, user_update.roles)
 
     return await service.update_user(
         session,

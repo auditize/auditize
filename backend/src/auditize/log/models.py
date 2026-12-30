@@ -2,6 +2,7 @@ import base64
 import enum
 import json
 from datetime import datetime, timezone
+from types import NotImplementedType
 from typing import Annotated, Any, Optional, Self
 from uuid import UUID
 
@@ -781,9 +782,29 @@ class LogEntityListParams(CursorPaginationParams):
     root: bool = Field(
         default=False, description="Whether to list top-level entities or not"
     )
-    parent_entity_ref: Optional[str] = Field(
-        default=None, description="The ref of the parent entity to filter by"
+    raw_parent_entity_ref: Optional[str] = Field(
+        default=None,
+        alias="parent_entity_ref",
+        description="The ref of the parent entity to filter by",
     )
+
+    @model_validator(mode="after")
+    def validate_root_and_parent_entity_ref(self):
+        if self.root and self.raw_parent_entity_ref:
+            raise ValueError(
+                "Parameters 'root' and 'parent_entity_ref' are mutually exclusive"
+            )
+        return self
+
+    @property
+    def parent_entity_ref(self) -> str | None | NotImplementedType:
+        """
+        The value of the `parent_entity_ref` filter of `LogService.get_log_entities`:
+        None to list top-level entities, NotImplemented for no filtering.
+        """
+        if self.root:
+            return None
+        return self.raw_parent_entity_ref or NotImplemented
 
 
 class LogEntityListResponse(

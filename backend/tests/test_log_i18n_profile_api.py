@@ -332,10 +332,10 @@ async def test_log_i18n_profile_get_not_found(repo_read_client: HttpTestHelper):
     )
 
 
-async def test_log_i18n_profile_get_forbidden(repo_write_client: HttpTestHelper):
+async def test_log_i18n_profile_get_forbidden(no_permission_client: HttpTestHelper):
     profile = await PreparedLogI18nProfile.create()
 
-    await repo_write_client.assert_get_forbidden(
+    await no_permission_client.assert_get_forbidden(
         f"/log-i18n-profiles/{profile.id}",
     )
 
@@ -372,11 +372,11 @@ async def test_log_i18n_profile_translation_get_not_found(
 
 
 async def test_log_i18n_profile_translation_get_forbidden(
-    repo_write_client: HttpTestHelper,
+    no_permission_client: HttpTestHelper,
 ):
     profile = await PreparedLogI18nProfile.create()
 
-    await repo_write_client.assert_get_forbidden(
+    await no_permission_client.assert_get_forbidden(
         f"/log-i18n-profiles/{profile.id}/translations/en",
     )
 
@@ -415,8 +415,8 @@ async def test_log_i18n_profile_list_with_search(repo_read_client: HttpTestHelpe
     )
 
 
-async def test_log_i18n_profile_list_forbidden(repo_write_client: HttpTestHelper):
-    await repo_write_client.assert_get_forbidden(
+async def test_log_i18n_profile_list_forbidden(no_permission_client: HttpTestHelper):
+    await no_permission_client.assert_get_forbidden(
         "/log-i18n-profiles",
     )
 

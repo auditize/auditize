@@ -18,11 +18,11 @@ from auditize.apikey.models import (
 from auditize.auth.authorizer import Authenticated, Require
 from auditize.dependencies import get_db_session
 from auditize.exceptions import PermissionDenied
-from auditize.permissions.assertions import (
+from auditize.roles.assertions import (
     can_read_apikey,
     can_write_apikey,
 )
-from auditize.permissions.service import authorize_grant, authorize_no_higher_privileges
+from auditize.roles.service import authorize_no_higher_roles, authorize_roles_grant
 
 router = APIRouter(
     responses=error_responses(status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN)
@@ -49,14 +49,14 @@ async def create_apikey(
     authorized: Annotated[Authenticated, Depends(Require(can_write_apikey()))],
     apikey_create: ApikeyCreate,
 ):
-    authorize_grant(authorized.permissions, apikey_create.permissions)
+    authorize_roles_grant(authorized.roles, None, apikey_create.roles)
     apikey, key = await service.create_apikey(session, apikey_create)
     return ApikeyCreateResponse(
         id=apikey.id,
         name=apikey.name,
         created_at=apikey.created_at,
         updated_at=apikey.updated_at,
-        permissions=apikey.permissions,
+        roles=apikey.roles,
         key=key,
     )
 
@@ -80,8 +80,9 @@ async def update_apikey(
     apikey_update: ApikeyUpdate,
 ):
     _ensure_cannot_alter_own_apikey(authorized, apikey_id)
-    if apikey_update.permissions:
-        authorize_grant(authorized.permissions, apikey_update.permissions)
+    if apikey_update.roles:
+        apikey = await service.get_apikey(session, apikey_id)
+        authorize_roles_grant(authorized.roles, apikey.roles, apikey_update.roles)
     return await service.update_apikey(session, apikey_id, apikey_update)
 
 
@@ -161,7 +162,7 @@ async def regenerate_apikey(
     _ensure_cannot_alter_own_apikey(authorized, apikey_id)
     apikey = await service.get_apikey(session, apikey_id)
     try:
-        authorize_no_higher_privileges(authorized.permissions, apikey.permissions)
+        authorize_no_higher_roles(authorized.roles, apikey.roles)
     except PermissionDenied:
         raise PermissionDenied(("error.cannot_regenerate_apikey",))
     key = await service.regenerate_apikey(session, apikey_id)

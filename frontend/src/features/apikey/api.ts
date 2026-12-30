@@ -1,4 +1,4 @@
-import { Permissions } from "@/features/permissions";
+import { Roles } from "@/features/roles";
 import {
   PagePaginationInfo,
   reqDelete,
@@ -10,10 +10,11 @@ import {
 
 export interface ApikeyCreation {
   name: string;
-  permissions: Permissions;
+  roles?: Roles;
 }
 
 export interface Apikey extends ApikeyCreation {
+  roles: Roles;
   id: string;
   createdAt: string;
   updatedAt: string;
@@ -21,7 +22,7 @@ export interface Apikey extends ApikeyCreation {
 
 export type ApikeyUpdate = {
   name?: string;
-  permissions?: Permissions;
+  roles?: Roles;
 };
 
 export async function createApikey(

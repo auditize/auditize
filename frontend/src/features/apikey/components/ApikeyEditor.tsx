@@ -13,13 +13,11 @@ import {
   ResourceEdition,
 } from "@/components/ResourceManagement";
 import {
-  emptyPermissions,
-  PermissionManagementTab,
-  usePermissionManagementTabState,
-  usePermissionsNormalizer,
-  WithPermissionManagement,
-} from "@/features/permissions";
-import { Permissions } from "@/features/permissions/types";
+  RoleManagementTab,
+  useRoleManagementTabState,
+  useRolesEditorState,
+  WithRoleManagement,
+} from "@/features/roles";
 
 import {
   createApikey,
@@ -42,18 +40,14 @@ function useApikeyForm() {
 
 function useApiKeyEditorState(opened: boolean) {
   const form = useApikeyForm();
-  const [permissions, setPermissions] = useState<Permissions>(() =>
-    emptyPermissions(),
-  );
 
   useEffect(() => {
     if (!opened) {
       form.reset();
-      setPermissions(emptyPermissions());
     }
   }, [opened]);
 
-  return { form, permissions, setPermissions };
+  return { form };
 }
 
 function BaseApikeyForm({
@@ -81,32 +75,31 @@ function ApikeyEditor({
   form,
   selectedTab,
   onTabChange,
-  permissions,
-  onChange,
+  rolesState,
   children,
   readOnly = false,
 }: {
   form: UseFormReturnType<any>;
-  selectedTab: PermissionManagementTab;
-  onTabChange: (tab: PermissionManagementTab) => void;
-  permissions: Permissions;
-  onChange: (permissions: Permissions) => void;
+  selectedTab: RoleManagementTab;
+  onTabChange: (tab: RoleManagementTab) => void;
+  rolesState: ReturnType<typeof useRolesEditorState>;
   children: React.ReactNode;
   readOnly?: boolean;
 }) {
   return (
-    <WithPermissionManagement
+    <WithRoleManagement
       selectedTab={selectedTab}
       onTabChange={onTabChange}
-      permissions={permissions}
-      onChange={onChange}
+      roles={rolesState.roles}
+      onRolesChange={rolesState.setRoles}
+      rolesValidationAttempt={rolesState.validationAttempt}
       readOnly={readOnly}
     >
       <Stack gap={"sm"}>
         <BaseApikeyForm form={form} readOnly={readOnly} />
         {children}
       </Stack>
-    </WithPermissionManagement>
+    </WithRoleManagement>
   );
 }
 
@@ -190,11 +183,10 @@ export function ApikeyCreation({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { form, permissions, setPermissions } = useApiKeyEditorState(!!opened);
-  const normalizePermissions = usePermissionsNormalizer();
+  const { form } = useApiKeyEditorState(!!opened);
+  const rolesState = useRolesEditorState(!!opened);
   const [secret, setSecret] = useState<string | null>(null);
-  const [selectedTab, setSelectedTab] =
-    usePermissionManagementTabState(!!opened);
+  const [selectedTab, setSelectedTab] = useRoleManagementTabState(!!opened);
 
   useEffect(() => {
     if (!opened) {
@@ -208,12 +200,18 @@ export function ApikeyCreation({
       opened={!!opened}
       onClose={onClose}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         createApikey({
           ...form.values,
-          permissions: normalizePermissions(permissions),
+          roles: rolesState.roles,
         })
       }
       onSaveSuccess={(data) => {
@@ -228,8 +226,7 @@ export function ApikeyCreation({
         form={form}
         selectedTab={selectedTab}
         onTabChange={setSelectedTab}
-        permissions={permissions}
-        onChange={(perms) => setPermissions(perms)}
+        rolesState={rolesState}
         readOnly={!!secret}
       >
         <SecretCreation value={secret} />
@@ -247,11 +244,9 @@ export function ApikeyEdition({
   onClose: () => void;
   readOnly: boolean;
 }) {
-  const { form, permissions, setPermissions } =
-    useApiKeyEditorState(!!apikeyId);
-  const normalizePermissions = usePermissionsNormalizer();
-  const [selectedTab, setSelectedTab] =
-    usePermissionManagementTabState(!!apikeyId);
+  const { form } = useApiKeyEditorState(!!apikeyId);
+  const rolesState = useRolesEditorState(!!apikeyId);
+  const [selectedTab, setSelectedTab] = useRoleManagementTabState(!!apikeyId);
 
   return (
     <ResourceEdition
@@ -262,16 +257,22 @@ export function ApikeyEdition({
       onDataLoaded={(data) => {
         const { name } = data;
         form.setValues({ name });
-        setPermissions(data.permissions);
+        rolesState.setRoles(data.roles);
       }}
       title={t("apikey.edit.title")}
       onSubmit={(handleSubmit) =>
-        form.onSubmit(handleSubmit, () => setSelectedTab("general"))
+        form.onSubmit(
+          () =>
+            rolesState.validateRoles()
+              ? handleSubmit()
+              : setSelectedTab("roles"),
+          () => setSelectedTab("general"),
+        )
       }
       onSave={() =>
         updateApikey(apikeyId!, {
           ...form.values,
-          permissions: normalizePermissions(permissions),
+          roles: rolesState.roles,
         })
       }
       queryKeyForInvalidation={["apikeys"]}
@@ -281,10 +282,7 @@ export function ApikeyEdition({
         form={form}
         selectedTab={selectedTab}
         onTabChange={setSelectedTab}
-        permissions={permissions}
-        onChange={(perms) => {
-          setPermissions(perms);
-        }}
+        rolesState={rolesState}
         readOnly={readOnly}
       >
         {!readOnly && <SecretUpdate apikeyId={apikeyId!} />}

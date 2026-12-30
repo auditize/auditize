@@ -1,3 +1,4 @@
+import pytest
 from dirty_equals import IsStr
 from httpx import Response
 
@@ -6,7 +7,7 @@ from helpers.apikey import PreparedApikey
 from helpers.http import HttpTestHelper
 from helpers.log import UNKNOWN_UUID
 from helpers.pagination import do_test_page_pagination_common_scenarios
-from helpers.permissions.tests import BasePermissionTests
+from helpers.roles.tests import BaseRoleTests
 from helpers.user import PreparedUser
 
 # Make API calls as a user instead of apikey to let an empty apikeys collection
@@ -109,7 +110,7 @@ async def test_apikey_update_forbidden(
 
 
 async def test_apikey_update_self(apikey_builder: ApikeyBuilder):
-    apikey = await apikey_builder({"management": {"apikeys": {"write": True}}})
+    apikey = await apikey_builder({"global_roles": ["apikey_manager"]})
     async with apikey.client() as client:
         await client.assert_patch_forbidden(
             f"/apikeys/{apikey.id}",
@@ -147,43 +148,40 @@ async def test_apikey_regenerate_key_self(apikey: PreparedApikey):
         await client.assert_post_forbidden(f"/apikeys/{apikey.id}/key")
 
 
-async def test_apikey_regenerate_key_forbidden_on_superadmin_apikey(
-    apikey_builder: ApikeyBuilder,
+@pytest.mark.parametrize(
+    "grantor_roles, target_roles, expected",
+    [
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["config_viewer"]},
+            True,
+        ),
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["repo_manager"]},
+            False,
+        ),
+        ({"global_roles": ["admin"]}, {"global_roles": ["admin"]}, True),
+        ({"global_roles": ["repo_manager"]}, {"global_roles": ["admin"]}, False),
+    ],
+)
+async def test_apikey_regenerate_key_on_apikey_holding_roles(
+    grantor_roles: dict, target_roles: dict, expected: bool
 ):
-    grantor = await apikey_builder({"management": {"apikeys": {"write": True}}})
-    target = await apikey_builder({"is_superadmin": True})
-    async with grantor.client() as client:
-        await client.assert_post_forbidden(f"/apikeys/{target.id}/key")
-
-
-async def test_apikey_regenerate_key_forbidden_on_apikey_with_higher_privileges(
-    apikey_builder: ApikeyBuilder,
-):
-    grantor = await apikey_builder({"management": {"apikeys": {"write": True}}})
-    target = await apikey_builder({"management": {"repos": {"write": True}}})
-    async with grantor.client() as client:
-        await client.assert_post_forbidden(f"/apikeys/{target.id}/key")
-
-
-async def test_apikey_regenerate_key_on_apikey_without_higher_privileges(
-    apikey_builder: ApikeyBuilder,
-):
-    grantor = await apikey_builder(
-        {
-            "management": {
-                "apikeys": {"write": True},
-                "repos": {"read": True, "write": True},
-            }
-        }
-    )
-    target = await apikey_builder(
-        {"management": {"repos": {"read": True, "write": True}}}
-    )
-    async with grantor.client() as client:
-        await client.assert_post_ok(
-            f"/apikeys/{target.id}/key",
-            expected_json={"key": IsStr()},
+    grantor = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(
+            # NB: the apikey_manager role is required to access the endpoint
+            roles={"global_roles": grantor_roles["global_roles"] + ["apikey_manager"]},
         )
+    )
+    target = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(roles=target_roles)
+    )
+    async with grantor.client() as client:
+        if expected:
+            await client.assert_post_ok(f"/apikeys/{target.id}/key")
+        else:
+            await client.assert_post_forbidden(f"/apikeys/{target.id}/key")
 
 
 async def test_apikey_get(apikey_read_client: HttpTestHelper, apikey: PreparedApikey):
@@ -263,19 +261,23 @@ async def test_apikey_delete_self(apikey: PreparedApikey):
         await client.assert_delete_forbidden(f"/apikeys/{apikey.id}")
 
 
-class TestPermissions(BasePermissionTests):
+class TestRoles(BaseRoleTests):
     @property
     def base_path(self):
         return "/apikeys"
 
-    async def inject_grantor(self, permissions=None) -> PreparedUser:
+    async def inject_grantor(self, roles=None) -> PreparedUser:
         return await PreparedUser.inject_into_db(
-            user=PreparedUser.prepare_model(permissions=permissions),
-            password="dummypassword",
+            user=PreparedUser.prepare_model(roles=roles),
         )
 
-    def prepare_assignee_data(self, permissions=None):
-        return PreparedApikey.prepare_data(permissions)
+    async def inject_assignee(self, roles=None) -> PreparedApikey:
+        return await PreparedApikey.inject_into_db(
+            PreparedApikey.prepare_model(roles=roles),
+        )
+
+    def prepare_assignee_data(self, extra=None):
+        return PreparedApikey.prepare_data(extra)
 
     async def create_assignee(
         self, client: HttpTestHelper, data=None

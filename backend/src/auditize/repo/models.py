@@ -11,10 +11,7 @@ from auditize.api.models.dates import (
     HasDatetimeSerialization,
     UpdatedAtField,
 )
-from auditize.api.models.page_pagination import (
-    PagePaginatedResponse,
-    PagePaginationParams,
-)
+from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.api.models.search import PagePaginatedSearchParams
 from auditize.repo.sql_models import Repo, RepoStatus
 
@@ -137,44 +134,11 @@ class RepoListResponse(PagePaginatedResponse[Repo, RepoWithStatsResponse]):
         return RepoWithStatsResponse.from_repo(repo)
 
 
-class UserRepoPermissions(BaseModel):
-    read: bool = Field(
-        description="Whether authenticated can read logs on the repository"
-    )
-    write: bool = Field(
-        description="Whether authenticated can write logs into the repository"
-    )
-    readable_entities: list[str] = Field(
-        description=(
-            "The entities the authenticated can access on read, only relevant when "
-            "`read` is false (it is always empty when `read` is true, as all "
-            "entities are readable)."
-        ),
-    )
-
-
 class UserRepoResponse(_BaseRepoResponse):
-    permissions: UserRepoPermissions = Field(description="The repository permissions")
-
-
-class UserRepoListParams(PagePaginationParams):
-    has_read_permission: bool = Field(
-        description="Set to true to filter repositories on which user can read logs",
-        default=False,
-    )
-    has_write_permission: bool = Field(
-        description="Set to true to filter repositories on which user can write logs",
-        default=False,
-    )
+    pass
 
 
 class UserRepoListResponse(PagePaginatedResponse[Repo, UserRepoResponse]):
     @classmethod
     def build_item(cls, repo: Repo) -> UserRepoResponse:
-        return UserRepoResponse(
-            id=repo.id,
-            name=repo.name,
-            permissions=UserRepoPermissions(
-                read=False, write=False, readable_entities=[]
-            ),
-        )
+        return UserRepoResponse(id=repo.id, name=repo.name)

@@ -13,7 +13,7 @@ import { NavLink } from "react-router";
 
 import { DateTime } from "@/components/DateTime";
 import { ResourceManagement } from "@/components/ResourceManagement";
-import { useAuthenticatedUser } from "@/features/auth";
+import { hasPermission, useAuthenticatedUser } from "@/features/auth";
 import { iconBesideText } from "@/utils/ui";
 
 import { getRepos, Repo, useLogRepoListQuery } from "../api";
@@ -73,7 +73,7 @@ function RepoId({ repo }: { repo: Repo }) {
 export function RepoManagement() {
   const { currentUser } = useAuthenticatedUser();
   const { t } = useTranslation();
-  const readOnly = currentUser.permissions.management.repos.write === false;
+  const readOnly = !hasPermission(currentUser, "repo:write");
   useDocumentTitle(t("repo.repos"));
 
   return (

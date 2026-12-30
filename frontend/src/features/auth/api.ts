@@ -1,4 +1,4 @@
-import { ApplicablePermissions } from "@/features/permissions";
+import { Permissions, Roles } from "@/features/roles";
 import { reqGet, reqPost } from "@/utils/api";
 
 export type CurrentUserInfo = {
@@ -7,7 +7,8 @@ export type CurrentUserInfo = {
   lastName: string;
   email: string;
   lang: string;
-  permissions: ApplicablePermissions;
+  roles: Roles;
+  permissions: Permissions;
 };
 
 export async function logIn(

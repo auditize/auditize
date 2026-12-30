@@ -5,9 +5,10 @@ from dirty_equals import IsStr
 from icecream import ic
 
 from conftest import ApikeyBuilder, UserBuilder
+from helpers.apikey import PreparedApikey
 from helpers.http import HttpTestHelper, get_cookie_by_name
 from helpers.log import UNKNOWN_UUID
-from helpers.permissions.constants import DEFAULT_APPLICABLE_PERMISSIONS
+from helpers.repo import PreparedRepo
 from helpers.user import PreparedUser
 from helpers.utils import DATETIME_FORMAT
 
@@ -23,8 +24,15 @@ def _assert_cookie(resp, now, expected_secure=False):
     assert cookie.get_nonstandard_attr("SameSite") == "strict"
 
 
-async def test_user_login(anon_client: HttpTestHelper):
-    user = await PreparedUser.inject_into_db()
+async def test_user_login(anon_client: HttpTestHelper, repo: PreparedRepo):
+    user = await PreparedUser.inject_into_db(
+        PreparedUser.prepare_model(
+            roles={
+                "global_roles": ["user_manager"],
+                "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}],
+            }
+        )
+    )
     now = int(time.time())
     resp = await anon_client.assert_post_ok(
         "/auth/user/login",
@@ -35,7 +43,19 @@ async def test_user_login(anon_client: HttpTestHelper):
             "last_name": user.data["last_name"],
             "email": user.data["email"],
             "lang": "en",
-            "permissions": DEFAULT_APPLICABLE_PERMISSIONS,
+            "roles": {
+                "global_roles": ["user_manager"],
+                "repo_roles": [
+                    {
+                        "repo_id": repo.id,
+                        "roles": ["log_reader"],
+                        "readable_entities": None,
+                    }
+                ],
+            },
+            "permissions": {
+                "global_permissions": ["log:read_partial", "user:read", "user:write"],
+            },
         },
     )
     ic(resp.cookies)
@@ -98,12 +118,12 @@ async def test_user_logout_cookie_secure(user_builder: UserBuilder):
             await client.assert_get_unauthorized("/users/me")
 
 
-async def test_access_token_empty_permissions(apikey_builder: ApikeyBuilder):
+async def test_access_token_without_roles(apikey_builder: ApikeyBuilder):
     apikey = await apikey_builder({})
     async with apikey.client() as client:
         await client.assert_post_ok(
             "/auth/access-token",
-            json={"permissions": {}},
+            json={"roles": {}},
             expected_json={
                 "access_token": IsStr(),
                 "expires_at": DATETIME_FORMAT,
@@ -111,14 +131,35 @@ async def test_access_token_empty_permissions(apikey_builder: ApikeyBuilder):
         )
 
 
-async def test_access_token_authorized_permissions(
-    apikey_builder: ApikeyBuilder, anon_client: HttpTestHelper
-):
-    apikey = await apikey_builder({"is_superadmin": True})
+async def test_access_token_missing_roles(apikey_builder: ApikeyBuilder):
+    apikey = await apikey_builder({})
+    async with apikey.client() as client:
+        await client.assert_post_bad_request("/auth/access-token", json={})
+
+
+async def test_access_token_as_user(user_builder: ApikeyBuilder):
+    user = await user_builder({})
+    async with user.client() as client:
+        await client.assert_post_forbidden(
+            "/auth/access-token",
+            json={"roles": {}},
+        )
+
+
+async def test_access_token_authorized_roles(repo: PreparedRepo):
+    apikey = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(
+            roles={"global_roles": ["log_reader"]},
+        )
+    )
     async with apikey.client() as client:
         resp = await client.assert_post_ok(
             "/auth/access-token",
-            json={"permissions": {"is_superadmin": True}},
+            json={
+                "roles": {
+                    "repo_roles": [{"repo_id": repo.id, "roles": ["log_reader"]}]
+                },
+            },
             expected_json={
                 "access_token": IsStr(),
                 "expires_at": DATETIME_FORMAT,
@@ -128,38 +169,32 @@ async def test_access_token_authorized_permissions(
     access_token = resp.json()["access_token"]
 
     # test that the access token actually works
-    await anon_client.assert_get_ok(
-        "/repos",
+    client = HttpTestHelper.spawn()
+    await client.assert_get_ok(
+        f"/repos/{repo.id}/logs",
         headers={"Authorization": f"Bearer {access_token}"},
     )
 
 
-async def test_access_token_unauthorized_permissions(apikey_builder: ApikeyBuilder):
+async def test_access_token_unauthorized_roles(apikey_builder: ApikeyBuilder):
     apikey = await apikey_builder({})
     async with apikey.client() as client:
         await client.assert_post_forbidden(
             "/auth/access-token",
-            json={"permissions": {"is_superadmin": True}},
+            json={"roles": {"global_roles": ["log_reader"]}},
         )
 
 
-async def test_access_token_as_user(user_builder: ApikeyBuilder):
-    user = await user_builder({})
-    async with user.client() as client:
-        await client.assert_post_forbidden(
-            "/auth/access-token",
-            json={"permissions": {}},
-        )
-
-
-async def test_access_token_with_invalid_repo_id(apikey_builder: ApikeyBuilder):
-    apikey = await apikey_builder({})
+async def test_access_token_with_invalid_repo_id_in_roles():
+    apikey = await PreparedApikey.inject_into_db(
+        PreparedApikey.prepare_model(roles={"global_roles": ["admin"]})
+    )
     async with apikey.client() as client:
         await client.assert_post_bad_request(
             "/auth/access-token",
             json={
-                "permissions": {
-                    "logs": {"repos": [{"repo_id": UNKNOWN_UUID, "read": True}]}
-                }
+                "roles": {
+                    "repo_roles": [{"repo_id": UNKNOWN_UUID, "roles": ["log_reader"]}]
+                },
             },
         )

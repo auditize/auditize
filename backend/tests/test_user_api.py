@@ -15,12 +15,8 @@ from helpers.http import HttpTestHelper
 from helpers.log import UNKNOWN_UUID
 from helpers.log_filter import PreparedLogFilter
 from helpers.pagination import do_test_page_pagination_common_scenarios
-from helpers.permissions.constants import (
-    DEFAULT_APPLICABLE_PERMISSIONS,
-    SUPERADMIN_APPLICABLE_PERMISSIONS,
-)
-from helpers.permissions.tests import BasePermissionTests
 from helpers.repo import PreparedRepo
+from helpers.roles.tests import BaseRoleTests
 from helpers.user import PreparedUser
 from helpers.utils import DATETIME_FORMAT
 
@@ -201,13 +197,7 @@ async def test_user_update_forbidden(
 
 
 async def test_user_update_self(user_builder: UserBuilder):
-    user = await user_builder(
-        {
-            "management": {
-                "users": {"read": True, "write": True},
-            }
-        }
-    )
+    user = await user_builder({"global_roles": ["user_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_patch_forbidden(
@@ -215,75 +205,58 @@ async def test_user_update_self(user_builder: UserBuilder):
         )
 
 
-async def test_user_update_email_with_user_holding_non_grantable_permission(
-    user_builder: UserBuilder,
+@pytest.mark.parametrize(
+    "grantor_roles, assignee_roles, expected",
+    [
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["config_viewer"]},
+            True,
+        ),
+        (
+            {"global_roles": ["config_viewer"]},
+            {"global_roles": ["repo_manager"]},
+            False,
+        ),
+        ({"global_roles": ["admin"]}, {"global_roles": ["admin"]}, True),
+        ({"global_roles": ["repo_manager"]}, {"global_roles": ["admin"]}, False),
+    ],
+)
+async def test_user_update_email_with_user_holding_roles(
+    grantor_roles: dict, assignee_roles: dict, expected: bool
 ):
-    assignee = await user_builder(
-        {
-            "management": {
-                "repos": {"read": True, "write": True},
-            }
-        },
+    grantor = await PreparedUser.inject_into_db(
+        user=PreparedUser.prepare_model(
+            # NB: the user_manager role is required to access the endpoint
+            roles={"global_roles": grantor_roles["global_roles"] + ["user_manager"]},
+        )
     )
-    grantor = await user_builder(
-        {
-            "management": {
-                "users": {"read": True, "write": True},
-            }
-        }
+    assignee = await PreparedUser.inject_into_db(
+        user=PreparedUser.prepare_model(roles=assignee_roles)
     )
 
     async with grantor.client() as client:
         client: HttpTestHelper
-        await client.assert_patch_forbidden(
-            f"/users/{assignee.id}",
-            json={"email": "another.email@example.net"},
-        )
+        if expected:
+            await client.assert_patch_ok(
+                f"/users/{assignee.id}",
+                json={"email": "another.email@example.net"},
+            )
+        else:
+            await client.assert_patch_forbidden(
+                f"/users/{assignee.id}",
+                json={"email": "another.email@example.net"},
+            )
 
 
-async def test_user_update_email_with_user_holding_grantable_permission(
+async def test_user_update_email_with_user_holding_non_grantable_roles_same_email(
     user_builder: UserBuilder,
 ):
     grantor = await user_builder(
-        {
-            "management": {
-                "users": {"read": True, "write": True},
-                "repos": {"read": True, "write": True},
-            }
-        }
+        {"global_roles": ["user_manager"]},
     )
     assignee = await user_builder(
-        {
-            "management": {
-                "repos": {"read": True, "write": True},
-            }
-        }
-    )
-
-    async with grantor.client() as client:
-        client: HttpTestHelper
-        await client.assert_patch_ok(
-            f"/users/{assignee.id}",
-            json={"email": "another.email@example.net"},
-        )
-
-
-async def test_user_update_email_with_user_holding_non_grantable_permission_same_email(
-    user_builder: UserBuilder,
-):
-    grantor = await user_builder(
-        {
-            "management": {
-                "users": {"read": True, "write": True},
-            }
-        }
-    )
-    assignee = await user_builder(
-        {
-            "management": {
-                "repos": {"read": True, "write": True},
-            }
-        }
+        {"global_roles": ["repo_manager"]},
     )
 
     async with grantor.client() as client:
@@ -293,15 +266,7 @@ async def test_user_update_email_with_user_holding_non_grantable_permission_same
             json={"email": assignee.email},
             expected_json=assignee.expected_api_response(
                 {
-                    "permissions": {
-                        "is_superadmin": False,
-                        "logs": {"read": False, "write": False, "repos": []},
-                        "management": {
-                            "repos": {"read": True, "write": True},
-                            "users": {"read": False, "write": False},
-                            "apikeys": {"read": False, "write": False},
-                        },
-                    }
+                    "roles": {"global_roles": ["repo_manager"], "repo_roles": []},
                 }
             ),
         )
@@ -408,26 +373,28 @@ async def test_user_delete_forbidden(
     await no_permission_client.assert_delete_forbidden(f"/users/{user.id}")
 
 
+async def test_user_delete_last_admin(
+    superadmin_client: HttpTestHelper, user_builder: UserBuilder
+):
+    admin = await user_builder({"global_roles": ["admin"]})
+    await superadmin_client.assert_delete_constraint_violation(f"/users/{admin.id}")
+
+
+async def test_user_delete_admin_with_other_admin(
+    superadmin_client: HttpTestHelper, user_builder: UserBuilder
+):
+    admin_1 = await user_builder({"global_roles": ["admin"]})
+    admin_2 = await user_builder({"global_roles": ["admin"]})
+    await superadmin_client.assert_delete_no_content(f"/users/{admin_1.id}")
+    # admin_2 is now the last admin
+    await superadmin_client.assert_delete_constraint_violation(f"/users/{admin_2.id}")
+
+
 async def test_user_delete_self(user_builder: UserBuilder):
-    user = await user_builder(
-        {
-            "management": {
-                "users": {"read": True, "write": True},
-            }
-        }
-    )
+    user = await user_builder({"global_roles": ["user_manager"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_delete_forbidden(f"/users/{user.id}")
-
-
-async def test_user_delete_last_superadmin(
-    user_write_client: HttpTestHelper, user_builder: UserBuilder
-):
-    superadmin = await user_builder({"is_superadmin": True})
-    await user_write_client.assert_delete_constraint_violation(
-        f"/users/{superadmin.id}"
-    )
 
 
 async def test_user_delete_with_log_filter(
@@ -555,8 +522,19 @@ async def test_user_password_reset_set_password_token_unknown(
     )
 
 
-async def test_get_user_me(user_builder: UserBuilder):
-    user = await user_builder({})
+async def test_get_user_me(user_builder: UserBuilder, repo: PreparedRepo):
+    user = await user_builder(
+        {
+            "global_roles": ["config_viewer", "log_writer"],
+            "repo_roles": [
+                {
+                    "repo_id": repo.id,
+                    "roles": ["log_reader_partial"],
+                    "readable_entities": ["entity2", "entity1"],
+                }
+            ],
+        }
+    )
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_get(
@@ -568,25 +546,43 @@ async def test_get_user_me(user_builder: UserBuilder):
                 "last_name": user.data["last_name"],
                 "lang": "en",
                 "email": user.data["email"],
-                "permissions": DEFAULT_APPLICABLE_PERMISSIONS,
+                "roles": {
+                    "global_roles": ["config_viewer", "log_writer"],
+                    "repo_roles": [
+                        {
+                            "repo_id": repo.id,
+                            "roles": ["log_reader_partial"],
+                            "readable_entities": ["entity1", "entity2"],
+                        }
+                    ],
+                },
+                "permissions": {
+                    "global_permissions": [
+                        "apikey:read",
+                        "log:read_partial",
+                        "log:write",
+                        "repo:read",
+                        "user:read",
+                    ],
+                },
             },
         )
 
 
-async def test_get_user_me_superadmin(user_builder: UserBuilder):
-    user = await user_builder({"is_superadmin": True})
+async def test_get_user_me_without_roles(user_builder: UserBuilder):
+    user = await user_builder({})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
-        await client.assert_get(
+        await client.assert_get_ok(
             "/users/me",
-            expected_status_code=200,
             expected_json={
                 "id": user.id,
                 "first_name": user.data["first_name"],
                 "last_name": user.data["last_name"],
-                "email": user.data["email"],
                 "lang": "en",
-                "permissions": SUPERADMIN_APPLICABLE_PERMISSIONS,
+                "email": user.data["email"],
+                "roles": {"global_roles": [], "repo_roles": []},
+                "permissions": {"global_permissions": []},
             },
         )
 
@@ -600,7 +596,7 @@ async def test_get_user_me_as_apikey(apikey_client: HttpTestHelper):
 
 
 async def test_update_user_me_lang(user_builder: UserBuilder):
-    user = await user_builder({})
+    user = await user_builder({"global_roles": ["log_reader"]})
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_patch_ok(
@@ -614,7 +610,8 @@ async def test_update_user_me_lang(user_builder: UserBuilder):
                 "last_name": user.data["last_name"],
                 "lang": "fr",
                 "email": user.data["email"],
-                "permissions": DEFAULT_APPLICABLE_PERMISSIONS,
+                "roles": {"global_roles": ["log_reader"], "repo_roles": []},
+                "permissions": {"global_permissions": ["log:read"]},
             },
         )
 
@@ -654,12 +651,15 @@ async def test_update_user_me_forbidden_field(
     # Create user
     user = await user_builder({})
 
-    # Try to update forbidden field
+    # Try to update forbidden fields
     async with user.client() as client:
         client: HttpTestHelper  # make pycharm happy
         await client.assert_patch_ok(
             "/users/me",
-            json={"first_name": "I cannot do this"},
+            json={
+                "first_name": "I cannot do this",
+                "roles": {"global_roles": ["admin"]},
+            },
         )
 
     # Ensure nothing changed
@@ -732,18 +732,23 @@ async def test_user_forgot_password_with_enrolled_user_and_pending_forgot_passwo
     await _assert_password_reset_token_validity(password_reset_token_2)
 
 
-class TestPermissions(BasePermissionTests):
+class TestRoles(BaseRoleTests):
     @property
     def base_path(self):
         return "/users"
 
-    async def inject_grantor(self, permissions=None) -> PreparedApikey:
+    async def inject_grantor(self, roles=None) -> PreparedApikey:
         return await PreparedApikey.inject_into_db(
-            PreparedApikey.prepare_model(permissions=permissions),
+            PreparedApikey.prepare_model(roles=roles),
         )
 
-    def prepare_assignee_data(self, permissions=None):
-        return PreparedUser.prepare_data(permissions)
+    async def inject_assignee(self, roles=None) -> PreparedUser:
+        return await PreparedUser.inject_into_db(
+            user=PreparedUser.prepare_model(roles=roles),
+        )
+
+    def prepare_assignee_data(self, extra=None):
+        return PreparedUser.prepare_data(extra)
 
     async def create_assignee(self, client: HttpTestHelper, data=None) -> PreparedUser:
         return await PreparedUser.create(client, data)

@@ -6,7 +6,7 @@ Auditize exposes an [MCP](https://modelcontextprotocol.io/) server that lets age
 
 The MCP server is served over streamable HTTP at `${AUDITIZE_URL}/mcp/logs`. Two headers are required on every request:
 
-- `Authorization: Bearer ${AUDITIZE_APIKEY}`, where `${AUDITIZE_APIKEY}` is the secret of an [API key](overview.md#api-keys) with at least read permission on the [log repository](overview.md#log-repositories) you want to explore.
+- `Authorization: Bearer ${AUDITIZE_APIKEY}`, where `${AUDITIZE_APIKEY}` is the secret of an [API key](overview.md#api-keys) with the [Log Reader role](overview.md#log-roles) on the [log repository](overview.md#log-repositories) you want to explore.
 - `X-Auditize-Repo: ${AUDITIZE_REPO}`, the ID of the repository to explore. The MCP server operates on a single repository at a time.
 
 If the API key is restricted to a subset of [log entities](overview.md#log-repositories), the results returned by the tools are filtered accordingly.

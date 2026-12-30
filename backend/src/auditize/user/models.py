@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from auditize.api.models.common import IdField
 from auditize.api.models.dates import (
@@ -11,16 +11,14 @@ from auditize.api.models.dates import (
 )
 from auditize.api.models.page_pagination import PagePaginatedResponse
 from auditize.i18n.lang import Lang
-from auditize.permissions.models import (
-    ApplicablePermissions,
+from auditize.roles.models import (
     Permissions,
-    PermissionsInput,
-    PermissionsOutput,
+    RolesInput,
+    RolesOutput,
+    build_roles_input_description,
 )
-from auditize.permissions.service import (
-    build_permissions_output,
-    compute_applicable_permissions,
-)
+from auditize.roles.service import build_permissions, build_roles_output
+from auditize.roles.sql_models import Roles
 from auditize.user.sql_models import User
 
 USER_PASSWORD_MIN_LENGTH = 8
@@ -76,11 +74,8 @@ def _UserIdField():  # noqa
     return IdField(description="User ID")
 
 
-def _UserPermissionsField(**kwargs):  # noqa
-    return Field(
-        description="The user permissions",
-        **kwargs,
-    )
+def _UserRolesField(description="The user roles", **kwargs):  # noqa
+    return Field(description=description, **kwargs)
 
 
 def _UserAuthenticatedAtField(**kwargs):  # noqa
@@ -95,8 +90,9 @@ class UserCreate(BaseModel):
     last_name: str = _UserLastNameField()
     email: EmailStr = _UserEmailField()
     lang: Lang = _UserLangField(default=Lang.EN)
-    permissions: PermissionsInput = _UserPermissionsField(
-        default_factory=PermissionsInput
+    roles: RolesInput = _UserRolesField(
+        description=build_roles_input_description("The user roles"),
+        default_factory=RolesInput,
     )
 
 
@@ -108,7 +104,10 @@ class _UserUpdate(BaseModel):
     last_name: str = _UserLastNameField(default=None)
     email: str = _UserEmailField(default=None)
     lang: Lang = _UserLangField(default=None)
-    permissions: PermissionsInput = _UserPermissionsField(default=None)
+    roles: RolesInput = _UserRolesField(
+        description=build_roles_input_description("The user roles", update=True),
+        default=None,
+    )
 
 
 class UserUpdate(_UserUpdate):
@@ -127,12 +126,12 @@ class UserResponse(BaseModel, HasDatetimeSerialization):
     last_name: str = _UserLastNameField()
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
-    permissions: PermissionsOutput = _UserPermissionsField()
+    roles: RolesOutput = _UserRolesField()
     authenticated_at: datetime | None = _UserAuthenticatedAtField()
 
-    @field_validator("permissions", mode="before")
-    def validate_permissions(cls, permissions: Permissions):
-        return build_permissions_output(permissions)
+    @field_validator("roles", mode="before")
+    def validate_roles(cls, roles: Roles):
+        return build_roles_output(roles)
 
 
 class UserListResponse(PagePaginatedResponse[User, UserResponse]):
@@ -164,17 +163,22 @@ class UserMeResponse(BaseModel):
     last_name: str = _UserLastNameField()
     email: str = _UserEmailField()
     lang: Lang = _UserLangField()
-    permissions: ApplicablePermissions = _UserPermissionsField()
-
-    model_config = ConfigDict(from_attributes=True)
-
-    @field_validator("permissions", mode="before")
-    def validate_permissions(cls, permissions: Permissions):
-        return compute_applicable_permissions(permissions)
+    roles: RolesOutput = _UserRolesField()
+    permissions: Permissions = Field(
+        description="The user effective permissions (as granted by the user roles)"
+    )
 
     @classmethod
     def from_user(cls, user: User):
-        return cls.model_validate(user)
+        return cls(
+            id=user.id,
+            first_name=user.first_name,
+            last_name=user.last_name,
+            email=user.email,
+            lang=user.lang,
+            roles=build_roles_output(user.roles),
+            permissions=build_permissions(user.roles),
+        )
 
 
 class UserMeUpdateRequest(BaseModel):

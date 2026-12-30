@@ -1,5 +1,5 @@
 export { BaseLogs, Logs } from "./components/Logs";
-export { MultiEntitySelectorPicker } from "./components/EntitySelector";
+export { MultiEntitySelector } from "./components/EntitySelector";
 export {
   LogNavigationStateProvider,
   useLogNavigationState,

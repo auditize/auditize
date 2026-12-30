@@ -6,6 +6,9 @@ from unittest import mock
 import pytest
 
 from auditize.__main__ import async_main
+from auditize.database.dbm import open_db_session
+from auditize.roles.models import GlobalRole
+from auditize.user.service import get_user_by_email
 from auditize.version import __version__
 from conftest import RepoBuilder
 from helpers.http import HttpTestHelper
@@ -36,7 +39,12 @@ async def _assert_user_ok(email, first_name, last_name, password):
     assert resp.json()["first_name"] == first_name
     assert resp.json()["last_name"] == last_name
     assert resp.json()["lang"] == "en"
-    assert resp.json()["permissions"]["is_superadmin"] == True
+    async with open_db_session() as session:
+        user = await get_user_by_email(session, email)
+        assert [assignment.role for assignment in user.roles.global_roles] == [
+            GlobalRole.ADMIN
+        ]
+        assert user.roles.repo_roles == []
 
 
 async def test_config(capsys):
@@ -56,44 +64,40 @@ async def test_version(capsys):
     assert __version__ in capsys.readouterr().out
 
 
-async def test_bootstrap_superadmin(capsys):
+async def test_bootstrap_admin(capsys):
     with _mock_getpass("somegreatpassword", "somegreatpassword"):
-        await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"]
-        )
+        await async_main(["bootstrap-admin", "john.doe@example.net", "John", "Doe"])
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "somegreatpassword")
 
 
-async def test_bootstrap_superadmin_password_mismatch(capsys):
+async def test_bootstrap_admin_password_mismatch(capsys):
     with _mock_getpass("somegreatpassword", "incorrectconfirmation"):
         try:
             await async_main(
-                ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+                ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
             )
         except EOFError:
             pass
     assert "Passwords do not match, please try again." in capsys.readouterr().err
 
 
-async def test_bootstrap_superadmin_password_mismatch_retry_ok(capsys):
+async def test_bootstrap_admin_password_mismatch_retry_ok(capsys):
     with _mock_getpass(
         "somegreatpassword",
         "incorrectconfirmation",
         "somegreatpassword",
         "somegreatpassword",
     ):
-        await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"]
-        )
+        await async_main(["bootstrap-admin", "john.doe@example.net", "John", "Doe"])
 
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "somegreatpassword")
 
 
-async def test_bootstrap_superadmin_password_too_short(capsys):
+async def test_bootstrap_admin_password_too_short(capsys):
     with _mock_getpass("short"):
         try:
             await async_main(
-                ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+                ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
             )
         except EOFError:
             pass
@@ -103,10 +107,10 @@ async def test_bootstrap_superadmin_password_too_short(capsys):
     )
 
 
-async def test_bootstrap_superadmin_password_too_short_retry_ok(capsys):
+async def test_bootstrap_admin_password_too_short_retry_ok(capsys):
     with _mock_getpass("short", "longpassword", "longpassword"):
         await async_main(
-            ["bootstrap-superadmin", "john.doe@example.net", "John", "Doe"],
+            ["bootstrap-admin", "john.doe@example.net", "John", "Doe"],
         )
 
     await _assert_user_ok("john.doe@example.net", "John", "Doe", "longpassword")

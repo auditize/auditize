@@ -10,7 +10,7 @@ import {
   getAllActorTypes,
   getAllAttachmentMimeTypes,
   getAllAttachmentTypes,
-  getAllLogEntities,
+  getAllReadableLogEntities,
   getAllResourceTypes,
   getAllTagTypes,
 } from "@/features/log/api";
@@ -56,7 +56,7 @@ export function useLogConsolidatedDataPrefetch(repoId: string) {
   });
   const logEntitiesQuery = useQuery({
     queryKey: ["logEntities", repoId],
-    queryFn: () => getAllLogEntities(repoId),
+    queryFn: () => getAllReadableLogEntities(repoId),
     enabled: !!repoId,
   });
   return (

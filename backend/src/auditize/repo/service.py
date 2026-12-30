@@ -1,4 +1,4 @@
-from typing import Any, Generator, Sequence
+from typing import Any
 from uuid import UUID, uuid4
 
 import elasticsearch
@@ -25,15 +25,10 @@ from auditize.i18n.lang import Lang
 from auditize.log.index import create_index, delete_index
 from auditize.log_i18n_profile.models import LogLabels
 from auditize.log_i18n_profile.service import get_log_i18n_profile_translation
-from auditize.permissions.assertions import (
-    can_read_logs_from_all_repos,
-    can_write_logs_to_all_repos,
-    permissions_and,
-)
-from auditize.permissions.models import Permissions, RepoLogPermissions
-from auditize.permissions.service import is_authorized
 from auditize.repo.models import RepoCreate, RepoStats, RepoUpdate
 from auditize.repo.sql_models import Repo, RepoStatus
+from auditize.roles.assertions import can_read_logs_from_all_repos
+from auditize.roles.models import RepoRole
 from auditize.user.sql_models import User
 
 
@@ -151,75 +146,24 @@ async def _get_repos(
 
 
 async def get_repos(
-    session: AsyncSession, query: str, page: int, page_size: int
+    session: AsyncSession, query: str | None, page: int, page_size: int
 ) -> tuple[list[Repo], PagePaginationInfo]:
     return await _get_repos(
         session, Repo.name.ilike(f"%{query}%") if query else None, page, page_size
     )
 
 
-def _filter_repo_by_log_permissions(
-    repo_log_permissions: list[RepoLogPermissions],
-    has_read_perm: bool,
-    has_write_perm: bool,
-) -> Generator[UUID, None, None]:
-    for repo_perms in repo_log_permissions:
-        read_ok = (
-            repo_perms.read or repo_perms.readable_entities if has_read_perm else True
-        )
-        write_ok = repo_perms.write if has_write_perm else True
-        if read_ok and write_ok:
-            yield repo_perms.repo_id
-
-
-def _get_authorized_repo_ids_for_user(
-    user: User, has_read_perm: bool, has_write_perm: bool
-) -> Sequence[UUID] | None:
-    no_filtering_needed = any(
-        (
-            is_authorized(
-                user.permissions,
-                permissions_and(
-                    can_read_logs_from_all_repos(), can_write_logs_to_all_repos()
-                ),
-            ),
-            (
-                is_authorized(user.permissions, can_read_logs_from_all_repos())
-                and (has_read_perm and not has_write_perm)
-            ),
-            (
-                is_authorized(user.permissions, can_write_logs_to_all_repos())
-                and (has_write_perm and not has_read_perm)
-            ),
-        )
-    )
-    if no_filtering_needed:
-        return None
-
-    return list(
-        _filter_repo_by_log_permissions(
-            user.permissions.repo_log_permissions, has_read_perm, has_write_perm
-        )
-    )
-
-
-async def get_user_repos(
-    session: AsyncSession,
-    *,
-    user: User,
-    user_can_read: bool,
-    user_can_write: bool,
-    page: int,
-    page_size: int,
+async def get_user_readable_repos(
+    session: AsyncSession, *, user: User, page: int, page_size: int
 ) -> tuple[list[Repo], PagePaginationInfo]:
-    if user_can_write:
-        filter = Repo.status == RepoStatus.ENABLED
-    else:
-        filter = Repo.status.in_([RepoStatus.ENABLED, RepoStatus.READONLY])
-
-    repo_ids = _get_authorized_repo_ids_for_user(user, user_can_read, user_can_write)
-    if repo_ids is not None:
-        filter = and_(filter, Repo.id.in_(repo_ids))
+    filter = Repo.status.in_([RepoStatus.ENABLED, RepoStatus.READONLY])
+    if not can_read_logs_from_all_repos()(user.roles):
+        readable_repo_ids = {
+            assignment.repo_id
+            for assignment in user.roles.repo_roles
+            if assignment.role in (RepoRole.LOG_READER, RepoRole.LOG_READER_PARTIAL)
+        }
+        filter = and_(filter, Repo.id.in_(readable_repo_ids))
 
     return await _get_repos(session, filter, page, page_size)
 
@@ -252,18 +196,6 @@ async def get_repo_translation(
         )
     except NotFoundError:  # NB: this should not happen
         return LogLabels()
-
-
-async def ensure_repos_in_permissions_exist(
-    session: AsyncSession, permissions: Permissions
-):
-    for repo_id in permissions.logs.get_repos():
-        try:
-            await get_repo(session, repo_id)
-        except NotFoundError:
-            raise ValidationError(
-                f"Repository {repo_id} cannot be assigned in log permissions as it does not exist"
-            )
 
 
 async def get_all_repos(session: AsyncSession) -> list[Repo]:

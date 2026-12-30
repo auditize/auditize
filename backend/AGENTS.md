@@ -2,7 +2,7 @@
 
 Python 3.12+ backend of Auditize (audit log management): a FastAPI REST API, an
 MCP server and a CLI. Configuration and business data (repos, users, API keys,
-permissions, log filters, ...) live in PostgreSQL, logs live in Elasticsearch
+roles, log filters, ...) live in PostgreSQL, logs live in Elasticsearch
 (one index per repository).
 
 The repository root also holds `frontend/` (React), `doc/` (MkDocs) and
@@ -44,7 +44,7 @@ src/auditize/
   app/               FastAPI apps: /api (REST), /mcp (MCP), / (static frontend)
   api/               shared API models (pagination, search), validation, error handling
   auth/              authentication (session cookie, API key, access token) and Require* dependencies
-  permissions/       permission models, service and assertions (can_read_logs_from_repo, ...)
+  roles/             role models, service and permission assertions (can_read_logs_from_repo, ...)
   database/          DatabaseManager, SQL base models and helpers, Elasticsearch client, Alembic migrations
   log/               log API and service, Elasticsearch index mapping and reindex (index.py)
   repo/ user/ apikey/ log_filter/ log_i18n_profile/ info/   feature packages
@@ -71,7 +71,7 @@ scripts/             standalone maintenance / data injection scripts
   the OpenAPI schema is published in the documentation.
 - Authorization is declared on the endpoint with `Require`, `RequireUser`,
   `RequireApikey`, `RequireLogReadPermission`, ... combined with assertions
-  from `permissions/assertions.py`.
+  from `roles/assertions.py`.
 - Services raise the exceptions of `auditize/exceptions.py` (`NotFoundError`,
   `ValidationError`, `ConstraintViolation`, `PermissionDenied`, ...); the API
   layer turns them into HTTP errors. Database constraint errors are mapped to

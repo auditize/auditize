@@ -29,8 +29,9 @@ from auditize.log.index import get_reindexable_repos, is_index_up_to_date, reind
 from auditize.log.service import LogService
 from auditize.log_analysis.agent import analyze_logs
 from auditize.openapi import get_customized_openapi_schema
-from auditize.permissions.sql_models import Permissions
 from auditize.repo.service import get_all_repos, get_repo
+from auditize.roles.models import GlobalRole, RolesInput
+from auditize.roles.service import build_roles
 from auditize.scheduler import build_scheduler
 from auditize.user.models import USER_PASSWORD_MIN_LENGTH
 from auditize.user.service import (
@@ -78,7 +79,7 @@ def _ask_confirm(message: str) -> bool:
     return confirm.lower() == "y"
 
 
-async def bootstrap_superadmin(email: str, first_name: str, last_name: str):
+async def bootstrap_admin(email: str, first_name: str, last_name: str):
     _lazy_init()
 
     # Make sure we can connect to the database before asking for the password
@@ -99,7 +100,7 @@ async def bootstrap_superadmin(email: str, first_name: str, last_name: str):
                     last_name=last_name,
                     email=email,
                     password_hash=hash_user_password(password),
-                    permissions=Permissions(is_superadmin=True),
+                    roles=build_roles(RolesInput(global_roles=[GlobalRole.ADMIN])),
                 ),
             )
     except ConstraintViolation:
@@ -263,15 +264,15 @@ async def async_main(args=None):
     )
     migrate_db_parser.set_defaults(func=lambda _: migrate_db())
 
-    # CMD bootstrap-superadmin
-    bootstrap_superadmin_parser = sub_parsers.add_parser(
-        "bootstrap-superadmin", help="Create a superadmin user"
+    # CMD bootstrap-admin
+    bootstrap_admin_parser = sub_parsers.add_parser(
+        "bootstrap-admin", help="Create an admin user"
     )
-    bootstrap_superadmin_parser.add_argument("email")
-    bootstrap_superadmin_parser.add_argument("first_name")
-    bootstrap_superadmin_parser.add_argument("last_name")
-    bootstrap_superadmin_parser.set_defaults(
-        func=lambda cmd_args: bootstrap_superadmin(
+    bootstrap_admin_parser.add_argument("email")
+    bootstrap_admin_parser.add_argument("first_name")
+    bootstrap_admin_parser.add_argument("last_name")
+    bootstrap_admin_parser.set_defaults(
+        func=lambda cmd_args: bootstrap_admin(
             cmd_args.email, cmd_args.first_name, cmd_args.last_name
         )
     )

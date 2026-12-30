@@ -25,11 +25,9 @@ from auditize.exceptions import (
 )
 from auditize.helpers.datetime import now
 from auditize.helpers.email import send_email
-from auditize.permissions.service import (
-    build_permissions,
-    update_permissions,
-)
-from auditize.permissions.sql_models import Permissions
+from auditize.roles.models import GlobalRole
+from auditize.roles.service import build_roles, update_roles
+from auditize.roles.sql_models import GlobalRoleAssignment, Roles
 from auditize.user.models import UserCreate, UserUpdate
 from auditize.user.sql_models import User
 
@@ -56,9 +54,7 @@ def _build_user_constraint_rules(
     user: UserCreate | UserUpdate,
 ) -> dict[str, Exception]:
     return {
-        "fk_permissions_repo_log_repo_id": ValidationError(
-            f"One or more repositories in the permissions do not exist"
-        ),
+        "fk_roles_repo_repo_id": ValidationError(("error.unknown_repo_in_roles",)),
         "ix_user_email": ConstraintViolation(
             ("error.constraint_violation.user", {"email": user.email}),
         ),
@@ -72,8 +68,8 @@ async def save_user(session: AsyncSession, user: User):
 
 
 async def create_user(session: AsyncSession, user_create: UserCreate) -> User:
-    user = User(**user_create.model_dump())
-    user.permissions = build_permissions(user_create.permissions)
+    user = User(**user_create.model_dump(exclude={"roles"}))
+    user.roles = build_roles(user_create.roles)
     user.password_reset_token, user.password_reset_token_expires_at = (
         _generate_password_reset_token()
     )
@@ -87,14 +83,14 @@ async def update_user(
 ) -> User:
     user = await get_user(session, user_id)
     user_updated_fields = user_update.model_dump(
-        exclude_unset=True, exclude={"permissions", "password"}
+        exclude_unset=True, exclude={"roles", "password"}
     )
 
     if user_update.password:
         user_updated_fields["password_hash"] = hash_user_password(user_update.password)
 
-    if user_update.permissions:
-        update_permissions(user.permissions, user_update.permissions)
+    if user_update.roles:
+        update_roles(user.roles, user_update.roles)
 
     await update_sql_model(
         session,
@@ -174,24 +170,22 @@ async def get_users(
     return results, page_info
 
 
-async def _forbid_last_superadmin_deletion(session: AsyncSession, user: User):
-    if user.permissions.is_superadmin:
-        other_superadmin = await session.execute(
+async def _forbid_last_admin_deletion(session: AsyncSession, user: User):
+    if user.has_global_role(GlobalRole.ADMIN):
+        other_admin = await session.execute(
             select(User)
-            .join(User.permissions)
-            .where(User.id != user.id, Permissions.is_superadmin == True)
+            .join(User.roles)
+            .join(Roles.global_roles)
+            .where(User.id != user.id, GlobalRoleAssignment.role == GlobalRole.ADMIN)
         )
-        other_superadmin = other_superadmin.scalar()
-        if not other_superadmin:
-            raise ConstraintViolation(
-                "Cannot delete the last user with superadmin permissions"
-            )
+        if not other_admin.scalar():
+            raise ConstraintViolation("Cannot delete the last user with the admin role")
 
 
 async def delete_user(session: AsyncSession, user_id: UUID):
     user = await get_user(session, user_id)
-    await _forbid_last_superadmin_deletion(session, user)
-    await session.delete(user.permissions)
+    await _forbid_last_admin_deletion(session, user)
+    await session.delete(user.roles)
     await session.delete(user)
     await session.commit()
 

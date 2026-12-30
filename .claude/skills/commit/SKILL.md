@@ -1,6 +1,6 @@
 ---
 name: commit
-description: Create git commits in the Auditize repository following its message conventions ([back]/[front]/[doc]/... prefix, optional scope, short subject, no Co-Authored-By) and only after the user has validated the proposed message. Use this skill whenever the user explicitly asks to commit in the Auditize repo ("commit", "commite", "fais un commit", "commit ça", "on peut commiter"), including when the request comes with constraints on the message. Do not use it when the user has not explicitly asked to commit.
+description: Create git commits in the Auditize repository following its message conventions ([back]/[front]/[doc]/... prefix, optional scope, short subject, no Co-Authored-By) and only after the user has validated the proposed message (except WIP commits, created without confirmation). Use this skill whenever the user explicitly asks to commit in the Auditize repo ("commit", "commite", "fais un commit", "commit ça", "on peut commiter"), including when the request comes with constraints on the message. Do not use it when the user has not explicitly asked to commit.
 ---
 
 # Commits Auditize
@@ -8,7 +8,7 @@ description: Create git commits in the Auditize repository following its message
 The user wants commits whose history reads consistently and that they have
 approved word for word. Two things matter most: follow the repository's
 message convention, and never create the commit before an explicit "yes" on
-the exact message.
+the exact message. WIP commits are the only exception (see below).
 
 ## Workflow
 
@@ -44,6 +44,17 @@ the exact message.
    EOF
    ```
    Then report the short hash and branch. **Do not push** unless asked to.
+
+## WIP commits
+
+When the user asks for a WIP commit ("commit WIP", "fais un commit WIP"):
+
+- The message is a single line: `WIP: ` followed by an ultra-short summary
+  of the changes, e.g. `WIP: move per-repo roles to their own file`.
+  No area prefix, no scope, no body.
+- Still pick the files as in step 2 (no unrelated files).
+- **Do not ask for confirmation**: create the commit right away, then just
+  show the commit message (with the short hash and branch) once done.
 
 ## Message format
 
