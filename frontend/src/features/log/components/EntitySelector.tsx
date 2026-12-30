@@ -103,6 +103,27 @@ function entitiesQueryKey(
     : [source.entitiesQueryKey, repoId];
 }
 
+async function fetchLogEntitySiblings(
+  queryClient: QueryClient,
+  source: EntitySource,
+  repoId: string,
+  entityRef: string,
+  staleTime = Infinity,
+): Promise<LogEntity[]> {
+  const entity = await queryClient.fetchQuery({
+    queryKey: [source.entityQueryKey, repoId, entityRef],
+    queryFn: () => source.getEntity(repoId, entityRef),
+    staleTime,
+  });
+  return queryClient.fetchQuery({
+    queryKey: entitiesQueryKey(source, repoId, entity.parentEntityRef),
+    queryFn: () => source.getEntities(repoId, entity.parentEntityRef),
+    staleTime,
+  });
+}
+
+// Return the entity and its siblings, the entity is guaranteed to be part of
+// the result.
 // NB: the requests go through the query cache, so that the selected entities
 // are displayed without delay once they have been loaded
 async function getLogEntitySiblings(
@@ -111,14 +132,29 @@ async function getLogEntitySiblings(
   repoId: string,
   entityRef: string,
 ): Promise<LogEntity[]> {
-  const entity = await queryClient.fetchQuery({
-    queryKey: [source.entityQueryKey, repoId, entityRef],
-    queryFn: () => source.getEntity(repoId, entityRef),
-  });
-  return queryClient.fetchQuery({
-    queryKey: entitiesQueryKey(source, repoId, entity.parentEntityRef),
-    queryFn: () => source.getEntities(repoId, entity.parentEntityRef),
-  });
+  const includesEntity = (entities: LogEntity[]) =>
+    entities.some((entity) => entity.ref === entityRef);
+
+  let siblings = await fetchLogEntitySiblings(
+    queryClient,
+    source,
+    repoId,
+    entityRef,
+  );
+  if (!includesEntity(siblings)) {
+    // The entity may be more recent than the cached siblings: bypass the cache
+    siblings = await fetchLogEntitySiblings(
+      queryClient,
+      source,
+      repoId,
+      entityRef,
+      0,
+    );
+  }
+  if (!includesEntity(siblings)) {
+    throw new Error(`Entity ${entityRef} not found among its siblings`);
+  }
+  return siblings;
 }
 
 function logEntityToTreeNodeData(entity: LogEntity): TreeNodeData {
@@ -148,7 +184,13 @@ async function completeTreeDataWithEntity(
       repoId,
       lookedUpEntityRef,
     );
-    const parentEntityRef = entitySiblings[0].parentEntityRef!;
+    const { parentEntityRef } = entitySiblings[0];
+    if (!parentEntityRef) {
+      // The top entity is missing from the tree data, which means that it was
+      // missing from the cached top entities. They have just been refreshed:
+      // the tree data is about to be rebuilt from them, and then completed.
+      return;
+    }
     const entitySiblingNodes = entitySiblings.map(logEntityToTreeNodeData);
     const entityNode = findNode(entitySiblingNodes, lookedUpEntityRef)!;
     if (lookedUpEntitySiblingNodes.length > 0) {
